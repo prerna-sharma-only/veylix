@@ -68,7 +68,9 @@ export const checkEndpoint = async (
             status,
             httpStatusCode,
             responseTimeMs,
-            errorMessage: null,
+            errorMessage: isSuccessfulStatus
+                ? null
+                : `HTTP ${httpStatusCode}`,
         };
 
     } catch (error) {

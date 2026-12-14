@@ -1,15 +1,38 @@
 import { Worker } from "bullmq";
 import { redisConnection } from "../config/redis.js";
+import type { HealthCheckJobData } from "../queues/health-check.types.js";
+import { checkEndpoint } from "../services/health-check.service.js";
+import { saveHealthCheck } from "../services/health-check.repository.js";
 
-const healthCheckWorker = new Worker(
+const healthCheckWorker = new Worker<HealthCheckJobData>(
   "health-checks",
+
   async (job) => {
     console.log("Processing job:", job.id);
-    console.log("Job data:", job.data);
 
+    const { serviceId, url } = job.data;
+
+    console.log(`Checking service: ${serviceId}`);
+
+    const result = await checkEndpoint(url);
+
+    // Always save the result before deciding whether to retry.
+    await saveHealthCheck(serviceId, result);
+
+    console.log("Health check result:", result);
+
+    // A DOWN result should trigger BullMQ's retry mechanism.
+    if (result.status === "DOWN") {
+      throw new Error(
+        `Health check failed for service ${serviceId}: ${result.errorMessage ?? "Endpoint returned an unsuccessful status"
+        }`,
+      );
+    }
+
+    // UP and DEGRADED results complete the job.
     return {
-      message: "Health check job processed successfully",
-      serviceId: job.data.serviceId,
+      serviceId,
+      ...result,
     };
   },
   {
