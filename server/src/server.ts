@@ -1,13 +1,16 @@
 import app from "./app.js";
 import { testDatabaseConnection } from "./config/db.js";
+import { initializeHealthCheckSchedulers } from "./workers/health-check.scheduler.js";
 
 const PORT = 3000;
 
 const startServer = async (): Promise<void> => {
   try {
-    await testDatabaseConnection();
+    await testDatabaseConnection(); //1. PostgreSQL connection
 
-    app.listen(PORT, () => {
+    await initializeHealthCheckSchedulers(); //2. Initialize recurring schedulers
+
+    app.listen(PORT, () => { //3. Start Express server
       console.log(`Veylix API is running at http://localhost:${PORT}`);
     });
   } catch (error) {
@@ -17,6 +20,7 @@ const startServer = async (): Promise<void> => {
 };
 
 startServer();
+
 
 
 

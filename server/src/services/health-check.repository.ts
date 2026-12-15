@@ -23,3 +23,22 @@ export const saveHealthCheck = async (
         ],
     );
 };
+
+export type ActiveService = {
+    id: string;
+    url: string;
+    interval_seconds: number;
+};
+
+export const getActiveServices = async (): Promise<ActiveService[]> => {
+    const result = await pool.query(
+        `SELECT
+      id,
+      url,
+      interval_seconds
+    FROM services
+    WHERE is_active = TRUE`
+    );
+
+    return result.rows;
+};

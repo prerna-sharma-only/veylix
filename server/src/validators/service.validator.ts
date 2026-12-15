@@ -40,3 +40,11 @@ export type CreateServiceInput = z.infer<
 // .int()	Number must be an integer
 // .min(30)	Minimum monitoring interval: 30 seconds
 // .max(86400)	Maximum monitoring interval: 24 hours
+
+export const updateServiceIntervalSchema = z.object({
+  intervalSeconds: z.number().int().min(30).max(86400),
+});
+
+export type UpdateServiceIntervalInput = z.infer<
+  typeof updateServiceIntervalSchema
+>;
