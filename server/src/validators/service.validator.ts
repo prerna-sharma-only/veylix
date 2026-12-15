@@ -48,3 +48,11 @@ export const updateServiceIntervalSchema = z.object({
 export type UpdateServiceIntervalInput = z.infer<
   typeof updateServiceIntervalSchema
 >;
+
+export const updateServiceStatusSchema = z.object({
+  isActive: z.boolean(),
+});
+
+export type UpdateServiceStatusInput = z.infer<
+  typeof updateServiceStatusSchema
+>;

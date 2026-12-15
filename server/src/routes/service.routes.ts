@@ -1,7 +1,7 @@
 import { Router } from "express";
-import { createService, getServices , updateServiceInterval } from "../controllers/service.controller.js";
+import { createService, getServices , updateServiceInterval ,updateServiceStatus } from "../controllers/service.controller.js";
 import { validate } from "../middlewares/validate.middleware.js";
-import { createServiceSchema , updateServiceIntervalSchema } from "../validators/service.validator.js";
+import { createServiceSchema , updateServiceIntervalSchema ,updateServiceStatusSchema } from "../validators/service.validator.js";
 import { authenticate } from "../middlewares/auth.middleware.js";
 
 
@@ -26,6 +26,13 @@ router.patch(
   authenticate,
   validate(updateServiceIntervalSchema),
   updateServiceInterval
+);
+
+router.patch(
+  "/:id/status",
+  authenticate,
+  validate(updateServiceStatusSchema),
+  updateServiceStatus
 );
 
 export default router;
