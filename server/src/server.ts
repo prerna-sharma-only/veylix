@@ -1,6 +1,7 @@
 import app from "./app.js";
 import { testDatabaseConnection } from "./config/db.js";
 import { initializeHealthCheckSchedulers } from "./workers/health-check.scheduler.js";
+import "./workers/health-check.worker.js";
 
 const PORT = 3000;
 

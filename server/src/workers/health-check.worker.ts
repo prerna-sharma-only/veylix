@@ -21,13 +21,14 @@ const healthCheckWorker = new Worker<HealthCheckJobData>(
 
     console.log("Health check result:", result);
 
-    // A DOWN result should trigger BullMQ's retry mechanism.
-    if (result.status === "DOWN") {
-      throw new Error(
-        `Health check failed for service ${serviceId}: ${result.errorMessage ?? "Endpoint returned an unsuccessful status"
-        }`,
-      );
-    }
+  // DOWN is a valid health-check result, not a job-processing failure.
+  // The job should complete normally after saving the result.
+    // if (result.status === "DOWN") {
+    //   throw new Error(
+    //     `Health check failed for service ${serviceId}: ${result.errorMessage ?? "Endpoint returned an unsuccessful status"
+    //     }`,
+    //   );
+    // }
 
     // UP and DEGRADED results complete the job.
     return {
