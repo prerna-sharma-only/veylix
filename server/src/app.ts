@@ -5,6 +5,7 @@ import authRoutes from "./routes/auth.routes.js";
 import { requestLogger } from "./middlewares/request-logger.middleware.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
 import { notFoundHandler } from "./middlewares/not-found.middleware.js";
+import simulationRoutes from "./routes/simulation.routes.js";
 
 const app = express();
 
@@ -20,6 +21,8 @@ app.use("/api/health", healthRoutes); //app.use() mounts the router at the speci
 app.use("/api/services", serviceRoutes);
 
 app.use("/api/auth", authRoutes);
+
+app.use("/api/simulations", simulationRoutes);
 
 app.use(notFoundHandler);
 
