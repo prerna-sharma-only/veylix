@@ -1,5 +1,6 @@
 
 import { pool } from "../config/db.js";
+import { processHealthCheck } from "./incident-processor.service.js";
 import type { CreateSimulationInput } from "../validators/simulation.validator.js";
 
 type SimulationResult = {
@@ -77,7 +78,6 @@ export const createSimulation = async (
 ) => {
   const { serviceId, scenarioType } = input;
 
-  // Verify that the service belongs to the authenticated user.
   const serviceResult = await pool.query(
     `SELECT id, name
      FROM services
@@ -91,7 +91,6 @@ export const createSimulation = async (
     throw error;
   }
 
-  // Create a simulation record.
   const runResult = await pool.query(
     `INSERT INTO simulation_runs
       (user_id, service_id, scenario_type, status, started_at)
@@ -105,7 +104,15 @@ export const createSimulation = async (
   try {
     const result = await executeScenario(scenarioType);
 
-    // Persist the result and mark the simulation as completed.
+    // Feed the simulated result into the real incident lifecycle.
+    await processHealthCheck(
+      serviceId,
+      result.status,
+      result.httpStatusCode,
+      result.responseTimeMs,
+      result.errorMessage,
+    );
+
     const completedResult = await pool.query(
       `UPDATE simulation_runs
        SET status = 'COMPLETED',
@@ -119,7 +126,6 @@ export const createSimulation = async (
 
     return completedResult.rows[0];
   } catch (error) {
-    // Record unexpected simulation-processing failures.
     await pool.query(
       `UPDATE simulation_runs
        SET status = 'FAILED',

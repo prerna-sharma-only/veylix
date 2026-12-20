@@ -1,9 +1,10 @@
-import { RedisOptions } from "bullmq";
+import type { RedisOptions } from "bullmq";
+import { env } from "./env.js";
 
 export const redisConnection: RedisOptions = {
-  host: "127.0.0.1",
-  port: 6379,
+  host: env.REDIS_HOST,
+  port: env.REDIS_PORT,
+  ...(env.REDIS_PASSWORD ? { password: env.REDIS_PASSWORD } : {}),
+  maxRetriesPerRequest: null,
+  enableReadyCheck: true,
 };
-// host: Redis is running locally on your machine.
-// port: Redis uses port 6379 by default.
-// redisConnection: a reusable configuration that our queues and workers can share.

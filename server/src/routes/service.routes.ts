@@ -3,6 +3,7 @@ import { createService, getServices , updateServiceInterval ,updateServiceStatus
 import { validate } from "../middlewares/validate.middleware.js";
 import { createServiceSchema , updateServiceIntervalSchema ,updateServiceStatusSchema } from "../validators/service.validator.js";
 import { authenticate } from "../middlewares/auth.middleware.js";
+import { getDashboard } from "../controllers/dashboard.controller.js";
 
 
 //Router: Creates a modular Express router.
@@ -11,6 +12,8 @@ import { authenticate } from "../middlewares/auth.middleware.js";
 // createServiceSchema: The Zod rules for service creation.
 
 const router = Router();
+
+router.get("/dashboard", authenticate, getDashboard);
 
 router.post(
   "/",

@@ -1,22 +1,33 @@
 import type { ErrorRequestHandler } from "express";
 
-export const errorHandler: ErrorRequestHandler = (
-  err,
-  _req,
-  res,
-  _next
-) => {
-  console.error("API Error:", err);
+interface HttpError extends Error {
+  status?: number;
+  statusCode?: number;
+  type?: string;
+}
 
-  res.status(500).json({
+export const errorHandler: ErrorRequestHandler = (error: HttpError, req, res, _next) => {
+  const statusCode = error.statusCode ?? error.status ?? 500;
+  const isClientError = statusCode >= 400 && statusCode < 500;
+  const isMalformedJson = error.type === "entity.parse.failed";
+  const safeStatus = isMalformedJson ? 400 : isClientError ? statusCode : 500;
+  const message = isMalformedJson
+    ? "Request body contains invalid JSON"
+    : isClientError
+      ? error.message
+      : "Internal server error";
+
+  if (safeStatus >= 500) {
+    console.error("Unhandled API error:", {
+      method: req.method,
+      path: req.path,
+      error: error.message,
+      stack: error.stack,
+    });
+  }
+
+  res.status(safeStatus).json({
     success: false,
-    message: "Internal server error",
+    message,
   });
 };
-
-// - ErrorRequestHandler is an Express-provided TypeScript type for error-handling middleware.
-// - err contains the error passed to the middleware.
-// - _req is the original request.
-// - res sends the error response.
-// - _next represents the next error handler, which we don't need in this basic handler.
-// We return HTTP 500, which means Internal Server Error.

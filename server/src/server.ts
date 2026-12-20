@@ -1,93 +1,78 @@
+import type { Server } from "node:http";
 import app from "./app.js";
-import { testDatabaseConnection } from "./config/db.js";
+import { env } from "./config/env.js";
+import { pool, testDatabaseConnection } from "./config/db.js";
+import { healthCheckQueue } from "./queues/health-check.queue.js";
 import { initializeHealthCheckSchedulers } from "./workers/health-check.scheduler.js";
-import "./workers/health-check.worker.js";
+import { healthCheckWorker } from "./workers/health-check.worker.js";
 
-const PORT = 3000;
+let httpServer: Server | undefined;
+let shuttingDown = false;
 
-const startServer = async (): Promise<void> => {
+const closeHttpServer = async (): Promise<void> => {
+  if (!httpServer || !httpServer.listening) return;
+
+  await new Promise<void>((resolve, reject) => {
+    httpServer!.close((error) => error ? reject(error) : resolve());
+  });
+};
+
+const shutdown = async (signal: string): Promise<void> => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+
+  console.info(`Received ${signal}; shutting down Veylix gracefully...`);
+
+  const forceExit = setTimeout(() => {
+    console.error("Graceful shutdown timed out; forcing process exit.");
+    process.exit(1);
+  }, 15_000);
+  forceExit.unref();
+
   try {
-    await testDatabaseConnection(); //1. PostgreSQL connection
+    await closeHttpServer();
+    await healthCheckWorker.close();
+    await healthCheckQueue.close();
+    await pool.end();
 
-    await initializeHealthCheckSchedulers(); //2. Initialize recurring schedulers
-
-    app.listen(PORT, () => { //3. Start Express server
-      console.log(`Veylix API is running at http://localhost:${PORT}`);
-    });
+    clearTimeout(forceExit);
+    console.info("Veylix shutdown completed.");
+    process.exit(0);
   } catch (error) {
-    console.error("Server startup failed because the database is unavailable.");
+    clearTimeout(forceExit);
+    console.error("Error during graceful shutdown:", error);
     process.exit(1);
   }
 };
 
-startServer();
+const startServer = async (): Promise<void> => {
+  try {
+    await testDatabaseConnection();
+    await healthCheckQueue.waitUntilReady();
+    await healthCheckWorker.waitUntilReady();
+    await initializeHealthCheckSchedulers();
 
+    httpServer = app.listen(env.PORT, () => {
+      console.info(`Veylix API listening on http://localhost:${env.PORT}`);
+      console.info(`Environment: ${env.NODE_ENV}`);
+    });
 
+    httpServer.on("error", (error) => {
+      console.error("HTTP server error:", error);
+      void shutdown("server error");
+    });
+  } catch (error) {
+    console.error("Veylix startup failed:", error);
+    await Promise.allSettled([
+      healthCheckWorker.close(),
+      healthCheckQueue.close(),
+      pool.end(),
+    ]);
+    process.exit(1);
+  }
+};
 
+process.once("SIGINT", () => void shutdown("SIGINT"));
+process.once("SIGTERM", () => void shutdown("SIGTERM"));
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// import express from "express"; //Imports the Express framework so our application can use it.
-// import { testDatabaseConnection } from "./config/db.js";   // TypeScript source files use .ts, but the compiled JavaScript imports use .js extensions.
-
-// const app = express(); //Creates an Express application. We use app to define routes and configure server behavior.
-// const PORT = 3000; //Defines the port on which the server will listen.
-
-// app.get("/api/health", (_req, res) => { //_req represents the incoming request. We aren't using it yet, so its name starts with an underscore.
-//   res.status(200).json({
-//     success: true, //success indicates that the endpoint responded successfully.
-//     message: "Veylix API is running",
-//     timestamp: new Date().toISOString(), //records the current time in ISO 8601 format
-//   });
-// });
-
-// const startServer = async (): Promise<void> => {
-//   try {
-//     await testDatabaseConnection();   // It makes sure the database test finishes before Express starts listening for requests.
-//     //If the connection fails, process.exit(1) stops the application with a failure exit code.
-
-//     app.listen(PORT, () => {   // We want Express to start listening only after PostgreSQL has connected successfully.
-//       console.log(`Veylix API is running at http://localhost:${PORT}`);
-//     });
-//   } catch (error) {
-//     console.error("Server startup failed because the database is unavailable.");
-//     process.exit(1);
-//   }
-// };
-
-// startServer();
+void startServer();

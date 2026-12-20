@@ -5,7 +5,7 @@ import type { RegisterInput, LoginInput } from "../validators/auth.validator.js"
 import { generateToken } from "../utils/token.js";
 
 // Why these imports?
-// Request, Response	-> Express request and response types
+// Request, Response	-> Express request and response types-
 // pool	-> Reuse our PostgreSQL connection pool
 // hashPassword	-> Hash the original password
 // RegisterInput  ->  Type-safe registration data

@@ -1,11 +1,11 @@
 import jwt from "jsonwebtoken";
-import { JWT_SECRET} from "../config/jwt.js";
+import { JWT_EXPIRES_IN, JWT_SECRET } from "../config/jwt.js";
 
 export const generateToken = (userId: string): string => {
   return jwt.sign(
     { sub: userId },
     JWT_SECRET,
-    { expiresIn: "1h"}
+    { expiresIn: JWT_EXPIRES_IN as jwt.SignOptions["expiresIn"] }
   );
 };
 
