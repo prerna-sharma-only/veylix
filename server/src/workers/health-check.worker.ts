@@ -2,7 +2,8 @@ import { Worker } from "bullmq";
 import { redisConnection } from "../config/redis.js";
 import type { HealthCheckJobData } from "../queues/health-check.types.js";
 import { checkEndpoint } from "../services/health-check.service.js";
-import { saveHealthCheck } from "../services/health-check.repository.js";
+import { processHealthCheck } from "../services/incident-processor.service.js";
+
 
 const healthCheckWorker = new Worker<HealthCheckJobData>(
   "health-checks",
@@ -16,13 +17,18 @@ const healthCheckWorker = new Worker<HealthCheckJobData>(
 
     const result = await checkEndpoint(url);
 
-    // Always save the result before deciding whether to retry.
-    await saveHealthCheck(serviceId, result);
+    await processHealthCheck(
+      serviceId,
+      result.status,
+      result.httpStatusCode,
+      result.responseTimeMs,
+      result.errorMessage,
+    );
 
     console.log("Health check result:", result);
 
-  // DOWN is a valid health-check result, not a job-processing failure.
-  // The job should complete normally after saving the result.
+    // DOWN is a valid health-check result, not a job-processing failure.
+    // The job should complete normally after saving the result.
     // if (result.status === "DOWN") {
     //   throw new Error(
     //     `Health check failed for service ${serviceId}: ${result.errorMessage ?? "Endpoint returned an unsuccessful status"
