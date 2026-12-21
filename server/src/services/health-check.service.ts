@@ -1,95 +1,263 @@
-import { performance } from "node:perf_hooks"; //node:perf_hooks - built-in Node.js module that provides performance measurement utilities. We don't need to install anything using npm.
 
-export type HealthStatus = "UP" | "DOWN" | "DEGRADED"; //HealthStatus means a variable using this type can only contain "UP", "DOWN", or "DEGRADED
+import { performance } from "node:perf_hooks";
+import { lookup } from "node:dns/promises";
+import { isIP, type LookupFunction } from "node:net";
+import ipaddr from "ipaddr.js";
+import { Agent, fetch, type Response as UndiciResponse } from "undici";
 
-export interface HealthCheckResult { //// interface defines the structure an object must follow.
-    status: HealthStatus;
-    httpStatusCode: number | null; //the value can be either a number or null
-    responseTimeMs: number;
-    errorMessage: string | null;
+export type HealthStatus = "UP" | "DOWN" | "DEGRADED";
+
+export interface HealthCheckResult {
+  status: HealthStatus;
+  httpStatusCode: number | null;
+  responseTimeMs: number;
+  errorMessage: string | null;
 }
 
-const REQUEST_TIMEOUT_MS = 5000; //Maximum time to wait for response headers
-const RESPONSE_TIME_THRESHOLD_MS = 2000; //Above this, a successful HTTP response is DEGRADED
+const REQUEST_TIMEOUT_MS = 5000;
+const RESPONSE_TIME_THRESHOLD_MS = 2000;
+const MAX_RESPONSE_SIZE_BYTES = 1024 * 1024;
 
-//AbortSignal is a built-in JavaScript API that allows an asynchronous operation, such as Fetch, to be cancelled
-//.timeout(5000) creates a signal that automatically aborts the operation after 5000 milliseconds
+type ValidatedEndpoint = {
+  url: URL;
+  address: string;
+  family: number;
+};
+
+const isPublicAddress = (address: string): boolean => {
+  try {
+    const parsedAddress = ipaddr.process(address);
+    return parsedAddress.range() === "unicast";
+  } catch {
+    return false;
+  }
+};
+
+const validateEndpoint = async (
+  input: string,
+): Promise<ValidatedEndpoint> => {
+  let url: URL;
+
+  try {
+    url = new URL(input);
+  } catch {
+    throw new Error("Invalid endpoint URL");
+  }
+
+  if (!["http:", "https:"].includes(url.protocol)) {
+    throw new Error("Only HTTP and HTTPS endpoints are allowed");
+  }
+
+  if (url.username || url.password) {
+    throw new Error("URLs containing credentials are not allowed");
+  }
+
+  const hostname = url.hostname.replace(/^\[|\]$/g, "");
+
+  if (
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local")
+  ) {
+    throw new Error("Local and internal hostnames are not allowed");
+  }
+
+  let addresses: Array<{
+    address: string;
+    family: number;
+  }>;
+
+  const ipVersion = isIP(hostname);
+
+  if (ipVersion) {
+    addresses = [
+      {
+        address: hostname,
+        family: ipVersion,
+      },
+    ];
+  } else {
+    try {
+      addresses = await lookup(hostname, {
+        all: true,
+        verbatim: true,
+      });
+    } catch {
+      throw new Error("Unable to resolve endpoint hostname");
+    }
+  }
+
+  if (
+    addresses.length === 0 ||
+    addresses.some(({ address }) => !isPublicAddress(address))
+  ) {
+    throw new Error(
+      "Endpoint resolves to a private or reserved IP address",
+    );
+  }
+
+  // Pin one validated address to the actual connection.
+  return {
+    url,
+    address: addresses[0].address,
+    family: addresses[0].family,
+  };
+};
+
+const checkResponseSize = async (
+  response: UndiciResponse,
+): Promise<void> => {
+  const contentLength = response.headers.get("content-length");
+
+  if (contentLength !== null) {
+    const size = Number(contentLength);
+
+    if (
+      !Number.isFinite(size) ||
+      size < 0 ||
+      size > MAX_RESPONSE_SIZE_BYTES
+    ) {
+      await response.body?.cancel();
+      throw new Error("Endpoint response exceeds the allowed size");
+    }
+  }
+
+  if (!response.body) return;
+
+  const reader = response.body.getReader();
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+
+      if (done) break;
+
+      totalBytes += value.byteLength;
+
+      if (totalBytes > MAX_RESPONSE_SIZE_BYTES) {
+        throw new Error("Endpoint response exceeds the allowed size");
+      }
+    }
+  } finally {
+    try {
+      await reader.cancel();
+    } catch {
+      // Ignore response cleanup errors.
+    }
+  }
+};
 
 export const checkEndpoint = async (
-    url: string, //the function receives a URL as a string
-): Promise<HealthCheckResult> => {  //the function returns a Promise that will eventually resolve to a HealthCheckResult
-    const startTime = performance.now(); //returns a high-resolution, monotonic timestamp, useful for measuring elapsed time
+  input: string,
+): Promise<HealthCheckResult> => {
+  const startTime = performance.now();
 
-    try {
-        const response = await fetch(url, {
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-            redirect: "manual", //Prevents Fetch from automatically following redirects (helps in SSRF risk)
-        });
+  let dispatcher: Agent | undefined;
 
-        const responseTimeMs = Math.round(performance.now() - startTime);
+  try {
+    const validated = await validateEndpoint(input);
 
-        const httpStatusCode = response.status; //need in health check history!
+    const pinnedLookup: LookupFunction = (
+      _hostname,
+      options,
+      callback,
+    ) => {
+      const selectedAddress = {
+        address: validated.address,
+        family: validated.family,
+      };
 
-        //Fetch returns a Response object. That object contains several useful properties:
-        // - response.status — numerical HTTP status, such as 200, 404, or 500.
-        // - response.ok — true for status codes 200–299.
-        // - response.statusText — a short status description, when provided
-
-        const isSuccessfulStatus = response.ok;
-
-        try {
-            await response.body?.cancel();
-            //Fetch gives us a response body even when we don't need to read it. Calling response.body?.cancel() tells the stream that we don't need its contents.
-            // The ?. operator means: only call cancel() if a response body exists.
-        } catch {
-            // Ignore cleanup errors; they should not change the health result.
-        }
-
-        if (response.status >= 300 && response.status < 400) {
-            return {
-                status: "DOWN",
-                httpStatusCode,
-                responseTimeMs,
-                errorMessage: "Endpoint returned a redirect",
-            };
-        }
-
-        let status: HealthStatus;
-
-        if (!isSuccessfulStatus) {
-            status = "DOWN";
-        } else if (responseTimeMs > RESPONSE_TIME_THRESHOLD_MS) {
-            status = "DEGRADED";
-        } else {
-            status = "UP";
-        }
-
-        return {
-            status,
-            httpStatusCode,
-            responseTimeMs,
-            errorMessage: isSuccessfulStatus
-                ? null
-                : `HTTP ${httpStatusCode}`,
-        };
-
-    } catch (error) {
-        const responseTimeMs = Math.round(
-            performance.now() - startTime
+      if (options.all) {
+        callback(null, [selectedAddress]);
+      } else {
+        callback(
+          null,
+          selectedAddress.address,
+          selectedAddress.family,
         );
+      }
+    };
 
-        const errorMessage =
-            error instanceof Error ? error.message : "Unknown error";  //error instanceof Error - Checks whether the caught value is a JavaScript Error object
+    dispatcher = new Agent({
+      connect: {
+        lookup: pinnedLookup,
+      },
+    });
 
-        const isTimeout = error instanceof Error &&
-            error.name === "TimeoutError"; //Identifies the timeout error produced by AbortSignal.timeout()
+    const response = await fetch(validated.url, {
+      method: "GET",
+      dispatcher,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      redirect: "manual",
+      headers: {
+        "User-Agent": "Veylix-Health-Monitor/1.0",
+      },
+    });
 
-        return {
-            status: "DOWN",
-            httpStatusCode: null,
-            responseTimeMs,
-            errorMessage: isTimeout ? "Request timed out" : errorMessage,
-        };
+    const responseTimeMs = Math.round(
+      performance.now() - startTime,
+    );
+
+    const httpStatusCode = response.status;
+
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel();
+
+      return {
+        status: "DOWN",
+        httpStatusCode,
+        responseTimeMs,
+        errorMessage: "Endpoint returned a redirect",
+      };
     }
 
+    await checkResponseSize(response);
+
+    const isSuccessfulStatus = response.ok;
+
+    let status: HealthStatus;
+
+    if (!isSuccessfulStatus) {
+      status = "DOWN";
+    } else if (responseTimeMs > RESPONSE_TIME_THRESHOLD_MS) {
+      status = "DEGRADED";
+    } else {
+      status = "UP";
+    }
+
+    return {
+      status,
+      httpStatusCode,
+      responseTimeMs,
+      errorMessage: isSuccessfulStatus
+        ? null
+        : `HTTP ${httpStatusCode}`,
+    };
+  } catch (error) {
+    const responseTimeMs = Math.round(
+      performance.now() - startTime,
+    );
+
+    const errorMessage =
+      error instanceof Error ? error.message : "Unknown error";
+
+    const isTimeout =
+      error instanceof Error &&
+      (error.name === "TimeoutError" ||
+        error.name === "AbortError");
+
+    return {
+      status: "DOWN",
+      httpStatusCode: null,
+      responseTimeMs,
+      errorMessage: isTimeout
+        ? "Request timed out"
+        : errorMessage,
+    };
+  } finally {
+    if (dispatcher) {
+      await dispatcher.close();
+    }
+  }
 };
