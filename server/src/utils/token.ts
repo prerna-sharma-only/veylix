@@ -1,3 +1,4 @@
+
 import jwt from "jsonwebtoken";
 import { JWT_EXPIRES_IN, JWT_SECRET } from "../config/jwt.js";
 
@@ -5,9 +6,13 @@ export const generateToken = (userId: string): string => {
   return jwt.sign(
     { sub: userId },
     JWT_SECRET,
-    { expiresIn: JWT_EXPIRES_IN as jwt.SignOptions["expiresIn"] }
+    {
+      algorithm: "HS256",
+      expiresIn: JWT_EXPIRES_IN as jwt.SignOptions["expiresIn"],
+    },
   );
 };
+// This retains compatibility with your existing HS256 JWT tokens.
 
 // import jwt: gives us access to the JWT library.
 // JWT_SECRET: our private signing key from the environment.
