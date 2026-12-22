@@ -1,7 +1,5 @@
 
-
 import { pool } from "../config/db.js";
-import { processHealthCheck } from "./incident-processor.service.js";
 import type { CreateSimulationInput } from "../validators/simulation.validator.js";
 
 type SimulationResult = {
@@ -90,9 +88,9 @@ export const createSimulation = async (
 ) => {
   const { serviceId, scenarioType } = input;
 
-  // Verify that the service belongs to the authenticated user.
+  // Verify service ownership before creating a simulation.
   const serviceResult = await pool.query(
-    `SELECT id, name
+    `SELECT id
      FROM services
      WHERE id = $1 AND user_id = $2`,
     [serviceId, userId],
@@ -104,12 +102,13 @@ export const createSimulation = async (
     throw error;
   }
 
-  // Create a simulation record.
+  // Create an isolated simulation record.
   const runResult = await pool.query(
     `INSERT INTO simulation_runs
       (user_id, service_id, scenario_type, status, started_at)
      VALUES ($1, $2, $3, 'RUNNING', NOW())
-     RETURNING id, user_id, service_id, scenario_type, status, created_at`,
+     RETURNING id, user_id, service_id, scenario_type,
+               status, started_at, created_at`,
     [userId, serviceId, scenarioType],
   );
 
@@ -118,16 +117,10 @@ export const createSimulation = async (
   try {
     const result = await executeScenario(scenarioType);
 
-    // Feed the simulated result into the real incident lifecycle processor.
-    await processHealthCheck(
-      serviceId,
-      result.status,
-      result.httpStatusCode,
-      result.responseTimeMs,
-      result.errorMessage,
-    );
+    // IMPORTANT:
+    // Simulation results must never enter the real health-check
+    // or incident-processing pipeline.
 
-    // Persist the result and mark the simulation as completed.
     const completedResult = await pool.query(
       `UPDATE simulation_runs
        SET status = 'COMPLETED',
@@ -141,7 +134,6 @@ export const createSimulation = async (
 
     return completedResult.rows[0];
   } catch (error) {
-    // Record unexpected simulation-processing failures.
     await pool.query(
       `UPDATE simulation_runs
        SET status = 'FAILED',

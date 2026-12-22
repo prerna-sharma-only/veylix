@@ -1,13 +1,36 @@
+
 import type { Request, Response, NextFunction } from "express";
 import { pool } from "../config/db.js";
-import type { CreateServiceInput } from "../validators/service.validator.js";
-import { syncServiceScheduler , removeServiceScheduler} from "../workers/health-check.scheduler.js";
-import type { UpdateServiceIntervalInput , UpdateServiceStatusInput } from "../validators/service.validator.js";
+import type {
+  CreateServiceInput,
+  UpdateServiceIntervalInput,
+  UpdateServiceStatusInput,
+} from "../validators/service.validator.js";
+import {
+  syncServiceScheduler,
+  removeServiceScheduler,
+} from "../workers/health-check.scheduler.js";
 
+// Best-effort scheduler synchronization.
+// PostgreSQL is the source of truth.
+// Periodic reconciliation repairs failures when Redis is unavailable.
+const scheduleServiceSync = (
+  operation: Promise<void>,
+  serviceId: string,
+): void => {
+  void operation.catch((error: unknown) => {
+    console.error(
+      `Scheduler synchronization deferred for service ${serviceId}:`,
+      error,
+    );
+  });
+};
+
+// CREATE SERVICE
 export const createService = async (
   req: Request<{}, {}, CreateServiceInput>,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const userId = res.locals.userId;
@@ -17,18 +40,19 @@ export const createService = async (
       `INSERT INTO services (user_id, name, url, interval_seconds)
        VALUES ($1, $2, $3, $4)
        RETURNING id, user_id, name, url, interval_seconds, is_active, created_at`,
-      [userId, name, url, intervalSeconds]
+      [userId, name, url, intervalSeconds],
     );
-
-    //$1, $2, $3, $4 are parameter placeholders, helping prevent SQL injection
 
     const createdService = result.rows[0];
 
-    await syncServiceScheduler({
-      id: createdService.id,
-      url: createdService.url,
-      interval_seconds: createdService.interval_seconds,
-    });
+    scheduleServiceSync(
+      syncServiceScheduler({
+        id: createdService.id,
+        url: createdService.url,
+        interval_seconds: createdService.interval_seconds,
+      }),
+      createdService.id,
+    );
 
     res.status(201).json({
       success: true,
@@ -40,21 +64,21 @@ export const createService = async (
   }
 };
 
-
+// GET SERVICES
 export const getServices = async (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
-    const userId = res.locals.userId; //gets the authenticated user's ID from our JWT middleware
+    const userId = res.locals.userId;
 
     const result = await pool.query(
       `SELECT id, name, url, interval_seconds, is_active, created_at
        FROM services
        WHERE user_id = $1
-       ORDER BY created_at DESC`, //displays the newest services first
-      [userId]
+       ORDER BY created_at DESC`,
+      [userId],
     );
 
     res.status(200).json({
@@ -67,11 +91,11 @@ export const getServices = async (
   }
 };
 
-//Implement the update controller
+// UPDATE MONITORING INTERVAL
 export const updateServiceInterval = async (
   req: Request<{ id: string }, {}, UpdateServiceIntervalInput>,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const userId = res.locals.userId;
@@ -80,10 +104,11 @@ export const updateServiceInterval = async (
 
     const result = await pool.query(
       `UPDATE services
-       SET interval_seconds = $1
+       SET interval_seconds = $1,
+           updated_at = NOW()
        WHERE id = $2 AND user_id = $3
        RETURNING id, user_id, name, url, interval_seconds, is_active, created_at`,
-      [intervalSeconds, id, userId]
+      [intervalSeconds, id, userId],
     );
 
     if (result.rows.length === 0) {
@@ -96,11 +121,17 @@ export const updateServiceInterval = async (
 
     const updatedService = result.rows[0];
 
-    await syncServiceScheduler({
-      id: updatedService.id,
-      url: updatedService.url,
-      interval_seconds: updatedService.interval_seconds,
-    });
+    // Only active services need a recurring scheduler.
+    if (updatedService.is_active) {
+      scheduleServiceSync(
+        syncServiceScheduler({
+          id: updatedService.id,
+          url: updatedService.url,
+          interval_seconds: updatedService.interval_seconds,
+        }),
+        updatedService.id,
+      );
+    }
 
     res.status(200).json({
       success: true,
@@ -112,14 +143,11 @@ export const updateServiceInterval = async (
   }
 };
 
-//1. Request<{ id: string }, {}, UpdateServiceIntervalInput>: TypeScript describes the route parameter and request body.
-// 2. WHERE id = $2 AND user_id = $3: Ensures users can only update their own services.
-// 3. syncServiceScheduler(): Calls BullMQ's upsertJobScheduler() using the same scheduler ID. It updates the existing schedule rather than intentionally creating another scheduler.
-
+// PAUSE OR RESUME MONITORING
 export const updateServiceStatus = async (
   req: Request<{ id: string }, {}, UpdateServiceStatusInput>,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const userId = res.locals.userId;
@@ -128,11 +156,12 @@ export const updateServiceStatus = async (
 
     const result = await pool.query(
       `UPDATE services
-       SET is_active = $1
+       SET is_active = $1,
+           updated_at = NOW()
        WHERE id = $2 AND user_id = $3
        RETURNING id, user_id, name, url, interval_seconds,
                  is_active, created_at`,
-      [isActive, id, userId]
+      [isActive, id, userId],
     );
 
     if (result.rows.length === 0) {
@@ -145,15 +174,15 @@ export const updateServiceStatus = async (
 
     const updatedService = result.rows[0];
 
-    if (updatedService.is_active) {
-      await syncServiceScheduler({
-        id: updatedService.id,
-        url: updatedService.url,
-        interval_seconds: updatedService.interval_seconds,
-      });
-    } else {
-      await removeServiceScheduler(updatedService.id);
-    }
+    const schedulerOperation = updatedService.is_active
+      ? syncServiceScheduler({
+          id: updatedService.id,
+          url: updatedService.url,
+          interval_seconds: updatedService.interval_seconds,
+        })
+      : removeServiceScheduler(updatedService.id);
+
+    scheduleServiceSync(schedulerOperation, updatedService.id);
 
     res.status(200).json({
       success: true,
@@ -164,8 +193,3 @@ export const updateServiceStatus = async (
     next(error);
   }
 };
-
-//- First, update the database.
-// - If the service is active, syncServiceScheduler() creates or updates its recurring schedule.
-// - If inactive, removeServiceScheduler() removes its schedule.
-// - The WHERE clause checks both service ID and user ID, preventing users from changing another user's service.

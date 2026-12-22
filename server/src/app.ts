@@ -9,6 +9,10 @@ import simulationRoutes from "./routes/simulation.routes.js";
 import { requestLogger } from "./middlewares/request-logger.middleware.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
 import { notFoundHandler } from "./middlewares/not-found.middleware.js";
+import {
+  apiRateLimiter,
+  authRateLimiter,
+} from "./middlewares/rate-limit.middleware.js";
 
 const app = express();
 
@@ -32,9 +36,11 @@ app.use(cors({
 app.use(express.json({ limit: "100kb" }));
 app.use(requestLogger);
 
+app.use("/api", apiRateLimiter);
+
 app.use("/api/health", healthRoutes);
+app.use("/api/auth", authRateLimiter, authRoutes);
 app.use("/api/services", serviceRoutes);
-app.use("/api/auth", authRoutes);
 app.use("/api/simulations", simulationRoutes);
 
 app.use(notFoundHandler);
