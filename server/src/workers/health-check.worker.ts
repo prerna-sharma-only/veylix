@@ -4,10 +4,16 @@ import type { HealthCheckJobData } from "../queues/health-check.types.js";
 import { checkEndpoint } from "../services/health-check.service.js";
 import { processHealthCheck } from "../services/incident-processor.service.js";
 
+const WORKER_CONCURRENCY = 5;
+const LOCK_DURATION_MS = 30_000;
+const STALLED_INTERVAL_MS = 30_000;
+const MAX_STALLED_COUNT = 2;
+
 export const healthCheckWorker = new Worker<HealthCheckJobData>(
   "health-checks",
   async (job) => {
     const { serviceId, url } = job.data;
+
     const result = await checkEndpoint(url);
 
     await processHealthCheck(
@@ -19,27 +25,59 @@ export const healthCheckWorker = new Worker<HealthCheckJobData>(
       job.id ?? null,
     );
 
-    return { serviceId, ...result };
+    return {
+      serviceId,
+      status: result.status,
+      httpStatusCode: result.httpStatusCode,
+      responseTimeMs: result.responseTimeMs,
+    };
   },
   {
     connection: redisConnection,
-    concurrency: 5,
+    concurrency: WORKER_CONCURRENCY,
+
+    // A worker must renew its lock while processing a job.
+    lockDuration: LOCK_DURATION_MS,
+
+    // BullMQ periodically checks for jobs whose locks have expired.
+    stalledInterval: STALLED_INTERVAL_MS,
+
+    // After repeated stalls, fail the job instead of retrying forever.
+    maxStalledCount: MAX_STALLED_COUNT,
   },
 );
 
 healthCheckWorker.on("completed", (job) => {
-  console.info(`Health-check job ${job.id} completed.`);
+  console.info("Health-check job completed.", {
+    jobId: job.id,
+    serviceId: job.data.serviceId,
+  });
 });
 
 healthCheckWorker.on("failed", (job, error) => {
-  console.error(
-    `Health-check job ${job?.id ?? "unknown"} failed:`,
-    error.message,
-  );
+  console.error("Health-check job failed.", {
+    jobId: job?.id ?? "unknown",
+    serviceId: job?.data.serviceId ?? "unknown",
+    attemptsMade: job?.attemptsMade ?? 0,
+    maxAttempts: job?.opts.attempts ?? 0,
+    error: error.message,
+  });
+});
+
+healthCheckWorker.on("stalled", (jobId, previousState) => {
+  console.error("Health-check job stalled and will be recovered by BullMQ.", {
+    jobId,
+    previousState,
+  });
 });
 
 healthCheckWorker.on("error", (error) => {
   console.error("Health-check worker error:", error.message);
 });
 
-console.info("Health-check worker initialized.");
+console.info("Health-check worker initialized.", {
+  concurrency: WORKER_CONCURRENCY,
+  lockDurationMs: LOCK_DURATION_MS,
+  stalledIntervalMs: STALLED_INTERVAL_MS,
+  maxStalledCount: MAX_STALLED_COUNT,
+});
