@@ -1,12 +1,20 @@
 
-import type { Server } from "node:http";
+import { createServer, type Server } from "node:http";
+
 import app from "./app.js";
 import { env } from "./config/env.js";
 import { pool, testDatabaseConnection } from "./config/db.js";
 import { healthCheckQueue } from "./queues/health-check.queue.js";
-import { initializeHealthCheckSchedulers, reconcileHealthCheckSchedulers } from "./workers/health-check.scheduler.js";
+import {
+  initializeHealthCheckSchedulers,
+  reconcileHealthCheckSchedulers,
+} from "./workers/health-check.scheduler.js";
 import { healthCheckWorker } from "./workers/health-check.worker.js";
 import { closeRateLimitRedis } from "./middlewares/rate-limit.middleware.js";
+import {
+  closeSocketServer,
+  initializeSocketServer,
+} from "./realtime/socket.server.js";
 
 let httpServer: Server | undefined;
 let shuttingDown = false;
@@ -14,10 +22,13 @@ let reconciliationTimer: NodeJS.Timeout | undefined;
 let reconciliationRunning = false;
 
 const closeHttpServer = async (): Promise<void> => {
-  if (!httpServer || !httpServer.listening) return;
+  if (!httpServer?.listening) return;
 
   await new Promise<void>((resolve, reject) => {
-    httpServer!.close((error) => error ? reject(error) : resolve());
+    httpServer!.close((error) => {
+      if (error) reject(error);
+      else resolve();
+    });
   });
 };
 
@@ -39,6 +50,7 @@ const shutdown = async (signal: string): Promise<void> => {
   forceExit.unref();
 
   try {
+    await closeSocketServer();
     await closeHttpServer();
     await healthCheckWorker.close();
     await healthCheckQueue.close();
@@ -80,11 +92,16 @@ const startServer = async (): Promise<void> => {
     await healthCheckWorker.waitUntilReady();
     await initializeHealthCheckSchedulers();
 
+    httpServer = createServer(app);
+
+    await initializeSocketServer(httpServer);
+
     startSchedulerReconciliation();
 
-    httpServer = app.listen(env.PORT, () => {
+    httpServer.listen(env.PORT, () => {
       console.info(`Veylix API listening on http://localhost:${env.PORT}`);
       console.info(`Environment: ${env.NODE_ENV}`);
+      console.info("Real-time communication is enabled.");
     });
 
     httpServer.on("error", (error) => {
@@ -95,11 +112,14 @@ const startServer = async (): Promise<void> => {
     console.error("Veylix startup failed:", error);
 
     await Promise.allSettled([
+      closeSocketServer(),
       healthCheckWorker.close(),
       healthCheckQueue.close(),
       closeRateLimitRedis(),
       pool.end(),
     ]);
+
+    await closeHttpServer();
 
     process.exit(1);
   }

@@ -9,13 +9,15 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "migrate": "tsx src/database/migrate.ts",
-    "test:integration": "node --env-file=.env.test --import tsx --test src/tests/api.integration.test.ts"
+    "test:integration": "node --env-file=.env.test --import tsx --test src/tests/api.integration.test.ts",
+    "test:socket": "node --test-force-exit --env-file=.env.test --import tsx --test src/tests/socket.integration.test.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@socket.io/redis-adapter": "^8.3.0",
     "bcrypt": "^6.0.0",
     "bullmq": "^6.7.10",
     "cors": "^2.8.6",
@@ -27,6 +29,7 @@
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1",
     "rate-limit-redis": "^6.0.2",
+    "socket.io": "^4.8.4",
     "undici": "^8.14.1",
     "zod": "^4.6.7"
   },
@@ -38,6 +41,7 @@
     "@types/node": "^26.6.6",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
+    "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"

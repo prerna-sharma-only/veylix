@@ -1,6 +1,7 @@
 
 import { pool } from "../config/db.js";
 import type { CreateSimulationInput } from "../validators/simulation.validator.js";
+import { emitToUser } from "../realtime/socket.server.js";
 
 type SimulationResult = {
   scenarioType: CreateSimulationInput["scenarioType"];
@@ -123,23 +124,38 @@ export const createSimulation = async (
 
     const completedResult = await pool.query(
       `UPDATE simulation_runs
-       SET status = 'COMPLETED',
-           completed_at = NOW(),
-           result = $1::jsonb
-       WHERE id = $2
-       RETURNING id, service_id, scenario_type, status,
-                 started_at, completed_at, result, created_at`,
+   SET status = 'COMPLETED',
+       completed_at = NOW(),
+       result = $1::jsonb
+   WHERE id = $2
+   RETURNING id, service_id, scenario_type, status,
+             started_at, completed_at, result, created_at`,
       [JSON.stringify(result), simulationRun.id],
     );
 
-    return completedResult.rows[0];
+    const completedSimulation = completedResult.rows[0];
+
+    try {
+      emitToUser(userId, "simulation:completed", {
+        simulationId: completedSimulation.id,
+        serviceId: completedSimulation.service_id,
+        scenarioType: completedSimulation.scenario_type,
+        status: "COMPLETED",
+        completedAt: new Date(completedSimulation.completed_at).toISOString(),
+      });
+    } catch (eventError) {
+      console.error("Failed to publish simulation completion event:", eventError);
+    }
+
+    return completedSimulation;
   } catch (error) {
-    await pool.query(
+    const failedResult = await pool.query(
       `UPDATE simulation_runs
-       SET status = 'FAILED',
-           completed_at = NOW(),
-           result = $1::jsonb
-       WHERE id = $2`,
+   SET status = 'FAILED',
+       completed_at = NOW(),
+       result = $1::jsonb
+   WHERE id = $2
+   RETURNING id, service_id, scenario_type, status, completed_at`,
       [
         JSON.stringify({
           error: error instanceof Error ? error.message : "Unknown error",
@@ -147,6 +163,22 @@ export const createSimulation = async (
         simulationRun.id,
       ],
     );
+
+    const failedSimulation = failedResult.rows[0];
+
+    try {
+      if (failedSimulation) {
+        emitToUser(userId, "simulation:completed", {
+          simulationId: failedSimulation.id,
+          serviceId: failedSimulation.service_id,
+          scenarioType: failedSimulation.scenario_type,
+          status: "FAILED",
+          completedAt: new Date(failedSimulation.completed_at).toISOString(),
+        });
+      }
+    } catch (eventError) {
+      console.error("Failed to publish simulation failure event:", eventError);
+    }
 
     throw error;
   }
