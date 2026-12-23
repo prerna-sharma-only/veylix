@@ -2,7 +2,9 @@
 import { Router } from "express";
 import { authenticate } from "../middlewares/auth.middleware.js";
 import { validate } from "../middlewares/validate.middleware.js";
+import { validateQuery } from "../middlewares/validate-query.middleware.js";
 import { createSimulationSchema } from "../validators/simulation.validator.js";
+import { paginationSchema } from "../validators/pagination.validator.js";
 import {
   runSimulation,
   getSimulations,
@@ -10,8 +12,18 @@ import {
 
 const router = Router();
 
-router.post("/", authenticate, validate(createSimulationSchema), runSimulation);
+router.post(
+  "/",
+  authenticate,
+  validate(createSimulationSchema),
+  runSimulation,
+);
 
-router.get("/", authenticate, getSimulations);
+router.get(
+  "/",
+  authenticate,
+  validateQuery(paginationSchema),
+  getSimulations,
+);
 
 export default router;

@@ -1,6 +1,7 @@
 
 import type { Request, Response, NextFunction } from "express";
 import { pool } from "../config/db.js";
+import type { PaginationInput } from "../validators/pagination.validator.js";
 import type {
   CreateServiceInput,
   UpdateServiceIntervalInput,
@@ -64,7 +65,7 @@ export const createService = async (
   }
 };
 
-// GET SERVICES
+// GET SERVICES - PAGINATED
 export const getServices = async (
   req: Request,
   res: Response,
@@ -72,19 +73,38 @@ export const getServices = async (
 ): Promise<void> => {
   try {
     const userId = res.locals.userId;
+    const { page, limit } = res.locals.pagination as PaginationInput;
+    const offset = (page - 1) * limit;
 
-    const result = await pool.query(
-      `SELECT id, name, url, interval_seconds, is_active, created_at
-       FROM services
-       WHERE user_id = $1
-       ORDER BY created_at DESC`,
-      [userId],
-    );
+    const [countResult, servicesResult] = await Promise.all([
+      pool.query(
+        `SELECT COUNT(*)::int AS total
+         FROM services
+         WHERE user_id = $1`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT id, name, url, interval_seconds, is_active, created_at
+         FROM services
+         WHERE user_id = $1
+         ORDER BY created_at DESC
+         LIMIT $2 OFFSET $3`,
+        [userId, limit, offset],
+      ),
+    ]);
+
+    const total = countResult.rows[0].total;
 
     res.status(200).json({
       success: true,
       message: "Services retrieved successfully",
-      data: result.rows,
+      data: servicesResult.rows,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
     });
   } catch (error) {
     next(error);

@@ -152,16 +152,35 @@ export const createSimulation = async (
   }
 };
 
-export const getSimulationHistory = async (userId: string) => {
-  const result = await pool.query(
-    `SELECT
-       id, service_id, scenario_type, status,
-       started_at, completed_at, result, created_at
-     FROM simulation_runs
-     WHERE user_id = $1
-     ORDER BY created_at DESC`,
-    [userId],
-  );
+export const getSimulationHistory = async (
+  userId: string,
+  page: number,
+  limit: number,
+) => {
+  const offset = (page - 1) * limit;
 
-  return result.rows;
+  const [countResult, simulationsResult] = await Promise.all([
+    pool.query(
+      `SELECT COUNT(*)::int AS total
+       FROM simulation_runs
+       WHERE user_id = $1`,
+      [userId],
+    ),
+
+    pool.query(
+      `SELECT
+         id, service_id, scenario_type, status,
+         started_at, completed_at, result, created_at
+       FROM simulation_runs
+       WHERE user_id = $1
+       ORDER BY created_at DESC
+       LIMIT $2 OFFSET $3`,
+      [userId, limit, offset],
+    ),
+  ]);
+
+  return {
+    simulations: simulationsResult.rows,
+    total: countResult.rows[0].total,
+  };
 };

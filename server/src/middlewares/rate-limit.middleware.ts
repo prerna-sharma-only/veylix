@@ -38,7 +38,11 @@ export const apiRateLimiter = rateLimit({
   limit: 300,
   standardHeaders: "draft-8",
   legacyHeaders: false,
-  store: createStore("veylix:rl:api:"),
+  store: createStore(
+    env.NODE_ENV === "test"
+      ? `veylix:test:${process.pid}:rl:api:`
+      : "veylix:rl:api:",
+  ),
   skip: (req) => req.method === "OPTIONS",
   message: {
     success: false,
@@ -51,7 +55,11 @@ export const authRateLimiter = rateLimit({
   limit: 10,
   standardHeaders: "draft-8",
   legacyHeaders: false,
-  store: createStore("veylix:rl:auth:"),
+  store: createStore(
+    env.NODE_ENV === "test"
+      ? `veylix:test:${process.pid}:rl:auth:`
+      : "veylix:rl:auth:",
+  ),
   skip: (req) => req.method === "OPTIONS",
   message: {
     success: false,
@@ -60,9 +68,5 @@ export const authRateLimiter = rateLimit({
 });
 
 export const closeRateLimitRedis = async (): Promise<void> => {
-  if (redis.status === "ready") {
-    await redis.quit();
-  } else {
-    redis.disconnect();
-  }
+  redis.disconnect();
 };

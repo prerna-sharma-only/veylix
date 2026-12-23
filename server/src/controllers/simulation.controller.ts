@@ -1,10 +1,10 @@
-
 import type { Request, Response, NextFunction } from "express";
 import {
   createSimulation,
   getSimulationHistory,
 } from "../services/simulation.service.js";
 import type { CreateSimulationInput } from "../validators/simulation.validator.js";
+import type { PaginationInput } from "../validators/pagination.validator.js";
 
 export const runSimulation = async (
   req: Request<{}, {}, CreateSimulationInput>,
@@ -33,13 +33,20 @@ export const getSimulations = async (
 ): Promise<void> => {
   try {
     const userId = res.locals.userId;
+    const { page, limit } = res.locals.pagination as PaginationInput;
 
-    const simulations = await getSimulationHistory(userId);
+    const result = await getSimulationHistory(userId, page, limit);
 
     res.status(200).json({
       success: true,
       message: "Simulation history retrieved successfully",
-      data: simulations,
+      data: result.simulations,
+      pagination: {
+        page,
+        limit,
+        total: result.total,
+        totalPages: Math.ceil(result.total / limit),
+      },
     });
   } catch (error) {
     next(error);
