@@ -1,4 +1,3 @@
-
 import { pool } from "../config/db.js";
 import { emitToUser } from "../realtime/socket.server.js";
 import { evaluateIncidentLifecycle } from "./incident-lifecycle.service.js";
@@ -10,6 +9,7 @@ export const processHealthCheck = async (
   httpStatusCode: number | null,
   responseTimeMs: number,
   errorMessage: string | null,
+  jobId: string | null = null,
 ): Promise<void> => {
   const client = await pool.connect();
 
@@ -44,6 +44,39 @@ export const processHealthCheck = async (
     const service = serviceResult.rows[0];
     userId = service.user_id;
 
+    // Insert the check before changing incident counters.
+    // A retried BullMQ job uses the same job ID.
+    const insertedCheck = await client.query(
+      `INSERT INTO health_checks (
+         service_id,
+         status,
+         http_status_code,
+         response_time_ms,
+         error_message,
+         job_id
+       )
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (job_id)
+       WHERE job_id IS NOT NULL
+       DO NOTHING
+       RETURNING id`,
+      [
+        serviceId,
+        checkStatus,
+        httpStatusCode,
+        responseTimeMs,
+        errorMessage,
+        jobId,
+      ],
+    );
+
+    // This job was already processed. Do not update counters,
+    // create incidents, or publish duplicate events.
+    if (insertedCheck.rows.length === 0) {
+      await client.query("COMMIT");
+      return;
+    }
+
     const incidentResult = await client.query(
       `SELECT id, status
        FROM incidents
@@ -61,24 +94,6 @@ export const processHealthCheck = async (
       consecutiveSuccesses: service.consecutive_successes,
       currentIncidentStatus: currentIncident?.status ?? null,
     });
-
-    await client.query(
-      `INSERT INTO health_checks (
-         service_id,
-         status,
-         http_status_code,
-         response_time_ms,
-         error_message
-       )
-       VALUES ($1, $2, $3, $4, $5)`,
-      [
-        serviceId,
-        checkStatus,
-        httpStatusCode,
-        responseTimeMs,
-        errorMessage,
-      ],
-    );
 
     await client.query(
       `UPDATE services
@@ -170,7 +185,7 @@ export const processHealthCheck = async (
     client.release();
   }
 
-  // Publish only after the PostgreSQL transaction commits.
+  // Publish events only after the transaction commits.
   const checkedAt = new Date().toISOString();
 
   try {
@@ -199,8 +214,7 @@ export const processHealthCheck = async (
       });
     }
   } catch (error) {
-    // A notification failure must not cause a committed health check
-    // to be retried and inserted a second time.
+    // Notification failures must not cause committed checks to be retried.
     console.error("Failed to publish health-check events:", error);
   }
 };

@@ -29,6 +29,7 @@ import {
 import AuthPage from "./components/AuthPage";
 import { apiRequest } from "./lib/api";
 import "./App.css";
+import { createVeylixSocket } from "./lib/socket";
 
 interface AuthUser {
   id: string;
@@ -113,6 +114,8 @@ const emptyMetrics: DashboardMetrics = {
   averageResponseTime: null,
 };
 
+const emptyServices: MonitoredService[] = [];
+
 function formatNumber(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(Number(value))) return "—";
   return Math.round(Number(value)).toLocaleString();
@@ -188,12 +191,15 @@ function Dashboard({ user, onLogout }: { user: AuthUser; onLogout: () => void })
   const [scenario, setScenario] = useState("HTTP_500");
   const [search, setSearch] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [socketConnected, setSocketConnected] = useState(false);
 
   const initial = user.name.trim().charAt(0).toUpperCase() || "V";
   const metrics = dashboard?.metrics ?? emptyMetrics;
-  const services = dashboard?.services ?? [];
+  const services = dashboard?.services ?? emptyServices;
   const incidents = dashboard?.incidents ?? [];
   const checks = dashboard?.recentChecks ?? [];
+
+
 
   const loadDashboard = useCallback(async () => {
     const result = await apiRequest<{ success: boolean; data: DashboardData }>("/services/dashboard");
@@ -224,6 +230,52 @@ function Dashboard({ user, onLogout }: { user: AuthUser; onLogout: () => void })
     void load();
     return () => { cancelled = true; };
   }, [loadDashboard, loadSimulations, refreshKey, view]);
+
+  // Keep one authenticated Socket.IO connection for this signed-in dashboard.
+  // REST remains the source of truth; socket events simply trigger a fresh read.
+  useEffect(() => {
+    const token = localStorage.getItem("veylix_token");
+    if (!token) return;
+
+    const socket = createVeylixSocket(token);
+
+    const handleConnect = () => {
+      setSocketConnected(true);
+      // Resync after the initial connection and every successful reconnection.
+      setRefreshKey((key) => key + 1);
+    };
+
+    const handleDisconnect = () => {
+      setSocketConnected(false);
+    };
+
+    const handleConnectError = (socketError: Error) => {
+      setSocketConnected(false);
+      // Invalid/expired JWTs are permanent failures; do not keep retrying them.
+      if (socketError.message.toLowerCase().includes("unauthorized")) {
+        socket.disconnect();
+        setError("The real-time connection was rejected. Please sign out and sign in again.");
+      }
+    };
+
+    const handleServerUpdate = () => {
+      setRefreshKey((key) => key + 1);
+    };
+
+    socket.on("connect", handleConnect);
+    socket.on("disconnect", handleDisconnect);
+    socket.on("connect_error", handleConnectError);
+    socket.on("health_check:created", handleServerUpdate);
+    socket.on("incident:updated", handleServerUpdate);
+    socket.on("simulation:completed", handleServerUpdate);
+
+    socket.connect();
+
+    return () => {
+      socket.removeAllListeners();
+      socket.disconnect();
+    };
+  }, []);
 
   const refresh = () => {
     setRefreshing(true);
@@ -411,7 +463,9 @@ function Dashboard({ user, onLogout }: { user: AuthUser; onLogout: () => void })
         <header className="topbar">
           <div className="breadcrumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>{pageTitles[view].title}</strong></div>
           <div className="topbar-actions">
-            <div className="demo-indicator"><span /> LIVE MONITORING</div>
+            <div className="demo-indicator" title="Authenticated Socket.IO connection status">
+              <span /> {socketConnected ? "LIVE CONNECTION" : "SOCKET OFFLINE"}
+            </div>
             <button className={`icon-button ${refreshing ? "is-spinning" : ""}`} type="button" title="Refresh data" onClick={refresh}><RefreshCw size={17} /></button>
             <div className="topbar-divider" />
             <div className="top-avatar">{initial}</div>

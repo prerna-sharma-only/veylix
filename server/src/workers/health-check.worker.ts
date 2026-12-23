@@ -16,6 +16,7 @@ export const healthCheckWorker = new Worker<HealthCheckJobData>(
       result.httpStatusCode,
       result.responseTimeMs,
       result.errorMessage,
+      job.id ?? null,
     );
 
     return { serviceId, ...result };
@@ -31,7 +32,10 @@ healthCheckWorker.on("completed", (job) => {
 });
 
 healthCheckWorker.on("failed", (job, error) => {
-  console.error(`Health-check job ${job?.id ?? "unknown"} failed:`, error.message);
+  console.error(
+    `Health-check job ${job?.id ?? "unknown"} failed:`,
+    error.message,
+  );
 });
 
 healthCheckWorker.on("error", (error) => {

@@ -101,6 +101,44 @@ test("incident processor handles concurrent checks and rolls back failures", asy
 
     console.log("PASS: incident recovered and resolved after two UP checks.");
 
+    // A retried BullMQ job must not create a duplicate health check.
+    const retryJobId = `retry-test-${randomUUID()}`;
+
+    await processHealthCheck(
+      serviceId!,
+      "DOWN",
+      500,
+      120,
+      "Retry idempotency test",
+      retryJobId,
+    );
+
+    await processHealthCheck(
+      serviceId!,
+      "DOWN",
+      500,
+      120,
+      "Retry idempotency test",
+      retryJobId,
+    );
+
+    const idempotencyResult = await pool.query(
+      `SELECT
+         s.consecutive_failures,
+         (SELECT COUNT(*) FROM health_checks
+          WHERE service_id = s.id AND job_id = $2) AS matching_checks
+       FROM services s
+       WHERE s.id = $1`,
+      [serviceId, retryJobId],
+    );
+
+    assert.equal(Number(idempotencyResult.rows[0].consecutive_failures), 1);
+    assert.equal(Number(idempotencyResult.rows[0].matching_checks), 1);
+
+    console.log("PASS: duplicate BullMQ job delivery was ignored.");
+
+
+
     // An invalid health-check insert must roll back all transaction changes.
     const beforeRollback = await pool.query(
       `SELECT

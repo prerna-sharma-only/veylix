@@ -14,6 +14,7 @@ import {
     emitToUser,
     initializeSocketServer,
 } from "../realtime/socket.server.js";
+import type { Socket as NetSocket } from "node:net";
 
 const USER_A = "550e8400-e29b-41d4-a716-446655440000";
 const USER_B = "650e8400-e29b-41d4-a716-446655440000";
@@ -22,6 +23,7 @@ let httpServer: Server;
 let serverUrl: string;
 
 const activeSockets = new Set<Socket>();
+const activeHttpConnections = new Set<NetSocket>();
 
 const createToken = (
     userId: string,
@@ -38,39 +40,39 @@ const createToken = (
 
 /**
  * Closes a Socket.IO client and its underlying Engine.IO transport.
- * The timeout prevents test cleanup from waiting indefinitely.
  */
 const closeClientSocket = async (socket: Socket): Promise<void> => {
     activeSockets.delete(socket);
 
-    const engine = socket.io.engine;
+    const manager = socket.io;
+    const engine = manager.engine;
 
     if (!engine || engine.readyState === "closed") {
         socket.disconnect();
+        manager._close();
         return;
     }
 
-    let timeout: NodeJS.Timeout | undefined;
+    await new Promise<void>((resolve) => {
+        let settled = false;
+        let timeout: NodeJS.Timeout;
 
-    try {
-        await Promise.race([
-            new Promise<void>((resolve) => {
-                engine.once("close", () => resolve());
+        const finish = () => {
+            if (settled) return;
 
-                socket.disconnect();
-                engine.close();
-            }),
-            new Promise<void>((resolve) => {
-                timeout = setTimeout(resolve, 1500);
-            }),
-        ]);
-    } finally {
-        if (timeout) {
+            settled = true;
             clearTimeout(timeout);
-        }
+            resolve();
+        };
+
+        engine.once("close", finish);
+        timeout = setTimeout(finish, 2000);
 
         socket.disconnect();
-    }
+        manager._close();
+    });
+
+    socket.disconnect();
 };
 
 const connectSocket = (token: string): Promise<Socket> =>
@@ -106,7 +108,9 @@ const expectConnectionRejected = async (token: string): Promise<void> => {
             socket.once("connect_error", resolve);
 
             socket.once("connect", () => {
-                reject(new Error("Unauthorized socket connection was accepted."));
+                reject(
+                    new Error("Unauthorized socket connection was accepted."),
+                );
             });
         });
 
@@ -118,6 +122,14 @@ const expectConnectionRejected = async (token: string): Promise<void> => {
 
 before(async () => {
     httpServer = createServer(app);
+
+    httpServer.on("connection", (socket) => {
+        activeHttpConnections.add(socket);
+
+        socket.on("close", () => {
+            activeHttpConnections.delete(socket);
+        });
+    });
 
     await initializeSocketServer(httpServer);
 
@@ -141,23 +153,27 @@ before(async () => {
     serverUrl = `http://127.0.0.1:${address.port}`;
 });
 
-
 after(async () => {
-    console.log("[CLEANUP 1] Closing client sockets...");
+    console.log("[CLEANUP] Closing client sockets...");
 
     await Promise.all(
         [...activeSockets].map(closeClientSocket),
     );
 
-    console.log("[CLEANUP 2] Closing Socket.IO...");
-
+    console.log("[CLEANUP] Closing Socket.IO server...");
     await closeSocketServer();
 
-    console.log("[CLEANUP 3] Socket.IO closed.");
+    console.log("[CLEANUP] Closing remaining TCP connections...");
+
+    for (const connection of activeHttpConnections) {
+        connection.destroy();
+    }
+
+    activeHttpConnections.clear();
+
+    console.log("[CLEANUP] Closing HTTP server...");
 
     if (httpServer?.listening) {
-        console.log("[CLEANUP 4] Closing HTTP server...");
-
         await new Promise<void>((resolve, reject) => {
             httpServer.close((error) => {
                 if (error) reject(error);
@@ -166,20 +182,14 @@ after(async () => {
         });
     }
 
-    console.log("[CLEANUP 5] HTTP server closed.");
-
-    console.log("[CLEANUP 6] Closing rate-limit Redis...");
+    console.log("[CLEANUP] Closing rate-limit Redis...");
     await closeRateLimitRedis();
-    console.log("[CLEANUP 7] Rate-limit Redis closed.");
 
-    console.log("[CLEANUP 8] Closing PostgreSQL...");
+    console.log("[CLEANUP] Closing PostgreSQL...");
     await pool.end();
-    console.log("[CLEANUP 9] PostgreSQL closed.");
 
-    console.log("[CLEANUP 10] Remaining resources:");
-    console.log(process.getActiveResourcesInfo());
+    console.log("[CLEANUP] All cleanup operations completed.");
 });
-
 
 test("rejects an invalid JWT", async () => {
     await expectConnectionRejected("invalid-token");

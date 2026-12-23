@@ -113,7 +113,12 @@ export const initializeSocketServer = async (
 
                 next();
             } catch (error) {
-                console.error("Socket authentication or room join failed:", error);
+                if (error instanceof jwt.JsonWebTokenError) {
+                    console.warn(`Socket authentication rejected: ${error.name}`);
+                } else {
+                    console.error("Socket authentication or room join failed:", error);
+                }
+
                 next(new Error("Unauthorized"));
             }
         });
