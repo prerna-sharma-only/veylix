@@ -33,12 +33,13 @@ app.use(cors({
   maxAge: 600,
 }));
 
-app.use(express.json({ limit: "100kb" }));
 app.use(requestLogger);
+app.use(express.json({ limit: "100kb" }));
+
+// Health probes must remain accessible during API rate limiting.
+app.use("/api/health", healthRoutes);
 
 app.use("/api", apiRateLimiter);
-
-app.use("/api/health", healthRoutes);
 app.use("/api/auth", authRateLimiter, authRoutes);
 app.use("/api/services", serviceRoutes);
 app.use("/api/simulations", simulationRoutes);

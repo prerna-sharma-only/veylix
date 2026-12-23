@@ -43,6 +43,48 @@ after(async () => {
 });
 
 test("Veylix API integration tests", async (t) => {
+  await t.test("returns API health status", async () => {
+    const response = await request(app).get("/api/health");
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.success, true);
+    assert.equal(response.body.status, "alive");
+    assert.ok(response.body.timestamp);
+  });
+
+  await t.test("returns successful liveness status", async () => {
+    const response = await request(app).get("/api/health/live");
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.success, true);
+    assert.equal(response.body.status, "alive");
+  });
+
+  await t.test("returns ready when database and Redis are available", async () => {
+    const response = await request(app).get("/api/health/ready");
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.success, true);
+    assert.equal(response.body.status, "ready");
+    assert.equal(response.body.dependencies.database, "up");
+    assert.equal(response.body.dependencies.redis, "up");
+  });
+
+  await t.test("assigns request ID to malformed JSON responses", async () => {
+    const response = await request(app)
+      .post("/api/auth/register")
+      .set("Content-Type", "application/json")
+      .send('{"name":');
+
+    assert.equal(response.status, 400);
+    assert.equal(response.body.success, false);
+    assert.equal(
+      response.body.message,
+      "Request body contains invalid JSON",
+    );
+
+    assert.ok(response.headers["x-request-id"]);
+  });
   await t.test("rejects unauthenticated access to protected routes", async () => {
     const response = await request(app).get("/api/services");
 

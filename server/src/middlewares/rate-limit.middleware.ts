@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import { RedisStore } from "rate-limit-redis";
 import type { RedisReply } from "rate-limit-redis";
 import { env } from "../config/env.js";
+import { logger } from "../utils/logger.js";
 
 const redis = new Redis({
   host: env.REDIS_HOST,
@@ -11,10 +12,21 @@ const redis = new Redis({
   ...(env.REDIS_PASSWORD ? { password: env.REDIS_PASSWORD } : {}),
   maxRetriesPerRequest: 1,
   enableReadyCheck: true,
+  lazyConnect: true,
 });
 
 redis.on("error", (error: Error) => {
-  console.error("Rate-limit Redis connection error:", error.message);
+  logger.error("rate_limit_redis_connection_error", {
+    errorMessage: error.message,
+  });
+});
+
+redis.on("ready", () => {
+  logger.info("rate_limit_redis_connected");
+});
+
+redis.on("close", () => {
+  logger.warn("rate_limit_redis_connection_closed");
 });
 
 const createStore = (prefix: string): RedisStore =>
@@ -33,16 +45,18 @@ const createStore = (prefix: string): RedisStore =>
     },
   });
 
+const createPrefix = (name: string): string =>
+  env.NODE_ENV === "test"
+    ? `veylix:test:${process.pid}:rl:${name}:`
+    : `veylix:rl:${name}:`;
+
 export const apiRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 300,
   standardHeaders: "draft-8",
   legacyHeaders: false,
-  store: createStore(
-    env.NODE_ENV === "test"
-      ? `veylix:test:${process.pid}:rl:api:`
-      : "veylix:rl:api:",
-  ),
+  passOnStoreError: true,
+  store: createStore(createPrefix("api")),
   skip: (req) => req.method === "OPTIONS",
   message: {
     success: false,
@@ -55,11 +69,8 @@ export const authRateLimiter = rateLimit({
   limit: 10,
   standardHeaders: "draft-8",
   legacyHeaders: false,
-  store: createStore(
-    env.NODE_ENV === "test"
-      ? `veylix:test:${process.pid}:rl:auth:`
-      : "veylix:rl:auth:",
-  ),
+  passOnStoreError: false,
+  store: createStore(createPrefix("auth")),
   skip: (req) => req.method === "OPTIONS",
   message: {
     success: false,
@@ -67,6 +78,16 @@ export const authRateLimiter = rateLimit({
   },
 });
 
+export const checkRateLimitRedis = async (): Promise<void> => {
+  const result = await redis.ping();
+
+  if (result !== "PONG") {
+    throw new Error("Redis health check failed");
+  }
+};
+
 export const closeRateLimitRedis = async (): Promise<void> => {
-  redis.disconnect();
+  if (redis.status !== "end") {
+    redis.disconnect();
+  }
 };

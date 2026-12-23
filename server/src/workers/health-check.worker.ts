@@ -1,4 +1,5 @@
-import { Worker } from "bullmq";
+
+import { Worker, UnrecoverableError } from "bullmq";
 import { redisConnection } from "../config/redis.js";
 import type { HealthCheckJobData } from "../queues/health-check.types.js";
 import { checkEndpoint } from "../services/health-check.service.js";
@@ -16,14 +17,28 @@ export const healthCheckWorker = new Worker<HealthCheckJobData>(
 
     const result = await checkEndpoint(url);
 
-    await processHealthCheck(
-      serviceId,
-      result.status,
-      result.httpStatusCode,
-      result.responseTimeMs,
-      result.errorMessage,
-      job.id ?? null,
-    );
+    try {
+      await processHealthCheck(
+        serviceId,
+        result.status,
+        result.httpStatusCode,
+        result.responseTimeMs,
+        result.errorMessage,
+        job.id ?? null,
+      );
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message === "Service not found"
+      ) {
+        throw new UnrecoverableError(
+          "Service no longer exists. Skipping stale health-check job.",
+        );
+      }
+
+      // Genuine processing failures should use BullMQ retries.
+      throw error;
+    }
 
     return {
       serviceId,
@@ -36,13 +51,8 @@ export const healthCheckWorker = new Worker<HealthCheckJobData>(
     connection: redisConnection,
     concurrency: WORKER_CONCURRENCY,
 
-    // A worker must renew its lock while processing a job.
     lockDuration: LOCK_DURATION_MS,
-
-    // BullMQ periodically checks for jobs whose locks have expired.
     stalledInterval: STALLED_INTERVAL_MS,
-
-    // After repeated stalls, fail the job instead of retrying forever.
     maxStalledCount: MAX_STALLED_COUNT,
   },
 );
