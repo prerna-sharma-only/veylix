@@ -29,6 +29,8 @@ import {
 import AuthPage from "./components/AuthPage";
 import { apiRequest } from "./lib/api";
 import "./App.css";
+import "./analytics.css";
+import "./responsive-fixes.css";
 import { createVeylixSocket } from "./lib/socket";
 
 interface AuthUser {
@@ -152,18 +154,35 @@ function statusLabel(status?: string | null): string {
     case "OPEN": return "Open";
     case "RECOVERING": return "Recovering";
     case "RESOLVED": return "Resolved";
+    case "COMPLETED": return "Completed";
+    case "FAILED": return "Failed";
+    case "RUNNING": return "Running";
     default: return "Awaiting data";
   }
 }
 
 function statusClass(status?: string | null): string {
   switch ((status ?? "").toUpperCase()) {
-    case "UP": case "RESOLVED": return "green";
-    case "DOWN": case "OPEN": return "red";
-    case "DEGRADED": return "yellow";
-    case "RECOVERING": return "blue";
-    case "PAUSED": return "muted";
-    default: return "muted";
+    case "UP":
+    case "RESOLVED":
+    case "COMPLETED":
+      return "green";
+
+    case "DOWN":
+    case "OPEN":
+    case "FAILED":
+      return "red";
+
+    case "DEGRADED":
+      return "yellow";
+
+    case "RECOVERING":
+    case "RUNNING":
+      return "blue";
+
+    case "PAUSED":
+    default:
+      return "muted";
   }
 }
 
@@ -374,7 +393,72 @@ function Dashboard({ user, onLogout }: { user: AuthUser; onLogout: () => void })
 
   const chartChecks = checks.slice(0, 32).reverse();
   const maxLatency = Math.max(1000, ...chartChecks.map((check) => check.response_time_ms ?? 0));
-  const allOperational = services.length > 0 && services.every((service) => service.status === "UP");
+  const activeServices = services.filter((service) => service.is_active);
+
+const hasActiveIncidents =
+  metrics.activeIncidents > 0 || incidents.length > 0;
+
+const hasDownServices = activeServices.some(
+  (service) => service.status === "DOWN",
+);
+
+const hasDegradedServices = activeServices.some(
+  (service) => service.status === "DEGRADED",
+);
+
+const allOperational =
+  activeServices.length > 0 &&
+  activeServices.every((service) => service.status === "UP") &&
+  !hasActiveIncidents;
+
+const systemHealth = loading
+  ? {
+      title: "Checking system health…",
+      message: "Fetching the latest monitoring information.",
+      footer: "Syncing workspace",
+      tone: "loading",
+    }
+  : hasActiveIncidents
+    ? {
+        title: "Attention required.",
+        message: `${Math.max(metrics.activeIncidents, incidents.length)} active incident(s) need investigation.`,
+        footer: "Active incidents require attention",
+        tone: "danger",
+      }
+    : hasDownServices
+      ? {
+          title: "Service disruption detected.",
+          message: "One or more active services are currently down.",
+          footer: "Service disruption detected",
+          tone: "danger",
+        }
+      : hasDegradedServices
+        ? {
+            title: "Performance needs attention.",
+            message: "One or more active services are reporting degraded performance.",
+            footer: "Degraded service performance",
+            tone: "warning",
+          }
+        : activeServices.length === 0
+          ? {
+              title: "No active monitoring.",
+              message: "Activate a monitored service to start tracking reliability.",
+              footer: "No active monitors",
+              tone: "muted",
+            }
+          : allOperational
+            ? {
+                title: "Everything looks healthy.",
+                message: "All active services are operational. No unresolved incidents.",
+                footer: "All active services operational",
+                tone: "healthy",
+              }
+            : {
+                title: "Monitoring in progress.",
+                message: "Waiting for sufficient health-check data to determine service status.",
+                footer: "Monitoring status pending",
+                tone: "loading",
+              };
 
   const navGroups = [
     {
@@ -453,8 +537,8 @@ function Dashboard({ user, onLogout }: { user: AuthUser; onLogout: () => void })
           </div>
           <div className="user-profile">
             <div className="user-avatar">{initial}</div>
-            <div className="user-info"><strong>{user.name}</strong><span>{user.email}</span></div>
-            <button className="logout-button" type="button" title="Log out" onClick={onLogout}><LogOut size={15} /></button>
+            <div className="user-info"><strong title={user.name}>{user.name}</strong><span title={user.email}>{user.email}</span></div>
+            <button className="logout-button" type="button" title="Sign out" aria-label="Sign out" onClick={onLogout}><LogOut size={15} /></button>
           </div>
         </div>
       </aside>
@@ -480,7 +564,13 @@ function Dashboard({ user, onLogout }: { user: AuthUser; onLogout: () => void })
               <p>{pageTitles[view].subtitle}</p>
             </div>
             {view !== "settings" && view !== "docs" && (
-              <button className="primary-button" type="button" onClick={() => setModalOpen(true)}>
+              <button
+                className="primary-button"
+                type="button"
+                onClick={() => setModalOpen(true)}
+                aria-label="Add a monitored service"
+                title="Add a monitored service"
+              >
                 <Plus size={16} /> Add service
               </button>
             )}
@@ -497,11 +587,29 @@ function Dashboard({ user, onLogout }: { user: AuthUser; onLogout: () => void })
 
           {view === "overview" && (
             <>
-              <section className="welcome-strip">
-                <div className="welcome-icon"><ShieldCheck size={22} /></div>
-                <div><strong>{allOperational ? "Everything looks healthy." : "Your infrastructure, at a glance."}</strong><p>{loading ? "Fetching your latest monitoring data…" : `${metrics.activeServices} active monitors · ${metrics.activeIncidents} active incidents · Data from your monitoring workspace.`}</p></div>
-                <span className="welcome-tag"><span className="pulse-dot" /> LIVE</span>
-              </section>
+              <section className={`welcome-strip health-${systemHealth.tone}`}>
+  <div className="welcome-icon">
+    {systemHealth.tone === "danger" ? (
+      <AlertTriangle size={22} />
+    ) : (
+      <ShieldCheck size={22} />
+    )}
+  </div>
+
+  <div>
+    <strong>{systemHealth.title}</strong>
+    <p>
+      {systemHealth.message}
+      {!loading &&
+        ` · ${metrics.activeServices} active monitors · ${metrics.activeIncidents} active incidents.`}
+    </p>
+  </div>
+
+  <span className="welcome-tag">
+    <span className="pulse-dot" />
+    {loading ? "SYNCING" : "LIVE"}
+  </span>
+</section>
 
               <section className="metrics-grid">
                 <MetricCard label="Services monitored" value={loading ? "—" : formatNumber(metrics.totalServices)} foot={`${formatNumber(metrics.activeServices)} active monitors`} icon={<Server size={18} />} tone="purple" />
@@ -542,6 +650,8 @@ function Dashboard({ user, onLogout }: { user: AuthUser; onLogout: () => void })
                 </div>
               </section>
 
+              <ServiceHealthAnalytics services={services} loading={loading} />
+
               <ServicesPanel services={services.slice(0, 5)} loading={loading} onViewAll={() => setView("services")} />
             </>
           )}
@@ -549,18 +659,80 @@ function Dashboard({ user, onLogout }: { user: AuthUser; onLogout: () => void })
           {view === "services" && (
             <section className="panel full-panel">
               <div className="panel-heading panel-heading-spaced"><div><h2>Monitored endpoints</h2><p>Manage your service checks and monitoring schedules.</p></div><div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search services…" /></div></div>
-              <div className="table-wrap"><table><thead><tr><th>SERVICE</th><th>STATUS</th><th>UPTIME</th><th>RESPONSE</th><th>CHECK INTERVAL</th><th>LAST CHECK</th><th>ACTION</th></tr></thead>
-                <tbody>{filteredServices.map((service) => <tr key={service.id}>
-                  <td><ServiceName service={service} /></td>
-                  <td><StatusBadge status={service.is_active ? service.status : "PAUSED"} /></td>
-                  <td className="table-number">{formatUptime(service.uptime_percentage)}</td>
-                  <td className="table-number">{service.latest_response_time_ms == null ? "—" : `${formatNumber(service.latest_response_time_ms)} ms`}</td>
-                  <td><select className="inline-select" value={String(service.interval_seconds)} disabled={busy} onChange={(e) => void changeInterval(service.id, e.target.value)}><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option><option value="3600">1 hour</option></select></td>
-                  <td className="last-check">{timeAgo(service.last_checked_at)}</td>
-                  <td><button className="small-action" type="button" disabled={busy} onClick={() => void toggleService(service)}>{service.is_active ? "Pause" : "Resume"}</button></td>
-                </tr>)}
-                {!loading && filteredServices.length === 0 && <tr><td colSpan={7}><EmptyState icon={<Server size={20} />} title="No services found" text={search ? "Try another search term." : "Add your first endpoint to start monitoring."} /></td></tr>}</tbody>
-              </table></div>
+              <div
+                className="table-wrap services-table-wrap"
+                role="region"
+                aria-label="Monitored services table"
+                tabIndex={0}
+              >
+                <table>
+                  <thead>
+                    <tr>
+                      <th>SERVICE</th>
+                      <th>STATUS</th>
+                      <th>UPTIME</th>
+                      <th>RESPONSE</th>
+                      <th>CHECK INTERVAL</th>
+                      <th>LAST CHECK</th>
+                      <th>ACTION</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredServices.map((service) => (
+                      <tr key={service.id}>
+                        <td><ServiceName service={service} /></td>
+                        <td><StatusBadge status={service.is_active ? service.status : "PAUSED"} /></td>
+                        <td className="table-number">{formatUptime(service.uptime_percentage)}</td>
+                        <td className="table-number">
+                          {service.latest_response_time_ms == null
+                            ? "—"
+                            : `${formatNumber(service.latest_response_time_ms)} ms`}
+                        </td>
+                        <td>
+                          <select
+                            className="inline-select"
+                            value={String(service.interval_seconds)}
+                            disabled={busy}
+                            onChange={(e) => void changeInterval(service.id, e.target.value)}
+                          >
+                            <option value="30">30 seconds</option>
+                            <option value="60">1 minute</option>
+                            <option value="120">2 minutes</option>
+                            <option value="300">5 minutes</option>
+                            <option value="600">10 minutes</option>
+                            <option value="3600">1 hour</option>
+                          </select>
+                        </td>
+                        <td className="last-check">{timeAgo(service.last_checked_at)}</td>
+                        <td>
+                          <button
+                            className="small-action"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void toggleService(service)}
+                          >
+                            {service.is_active ? "Pause" : "Resume"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    {!loading && filteredServices.length === 0 && (
+                      <tr>
+                        <td colSpan={7}>
+                          <EmptyState
+                            icon={<Server size={20} />}
+                            title="No services found"
+                            text={search ? "Try another search term." : "Add your first endpoint to start monitoring."}
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <p className="table-scroll-hint">
+                Swipe horizontally to view all service details.
+              </p>
               <div className="table-footer"><span>{filteredServices.length} service{filteredServices.length === 1 ? "" : "s"}</span><span>Changes are saved to your workspace</span></div>
             </section>
           )}
@@ -612,15 +784,121 @@ function Dashboard({ user, onLogout }: { user: AuthUser; onLogout: () => void })
           )}
 
           {view === "docs" && (
-            <section className="panel docs-grid">
-              <DocCard icon={<Activity size={19} />} title="Service monitoring" text="Register an HTTP or HTTPS endpoint. Veylix schedules checks and records availability, response time, and status." />
-              <DocCard icon={<AlertTriangle size={19} />} title="Incident lifecycle" text="Sustained failures can open an incident. Successful checks move it through recovery before resolution." />
-              <DocCard icon={<Radio size={19} />} title="Simulation lab" text="Run controlled scenarios to explore expected failure and latency behavior. Simulations remain separate from real monitoring records." />
-              <DocCard icon={<ShieldCheck size={19} />} title="Endpoint safety" text="Veylix validates monitored URLs and blocks local or private network destinations to reduce server-side request forgery risk." />
-            </section>
+            <div className="documentation">
+              <section className="docs-intro">
+                <span className="eyebrow">PRODUCT GUIDE</span>
+                <h2>Understanding Veylix</h2>
+                <p>
+                  Veylix is an application reliability and incident intelligence platform
+                  designed to monitor service availability, identify disruptions, track
+                  recovery, and help developers understand application health from one workspace.
+                </p>
+                <div className="docs-intro-meta">
+                  <span>Application Reliability Platform</span>
+                  <span>Developer-focused monitoring</span>
+                  <span>Version 1.0 · Beta</span>
+                </div>
+              </section>
+
+              <section className="docs-section">
+                <div className="docs-section-heading">
+                  <span className="eyebrow">CORE CAPABILITIES</span>
+                  <h2>What Veylix provides</h2>
+                  <p>A centralized workspace for monitoring, investigating, and understanding service reliability.</p>
+                </div>
+                <div className="docs-grid">
+                  <DocCard icon={<Activity size={19} />} title="Service monitoring" text="Register HTTP and HTTPS endpoints and configure monitoring intervals. Background workers execute scheduled checks and record service availability, HTTP status, and response time." />
+                  <DocCard icon={<Gauge size={19} />} title="Performance insights" text="Review recent response-time measurements, uptime percentages, operational service counts, and average response times to understand endpoint performance." />
+                  <DocCard icon={<AlertTriangle size={19} />} title="Incident management" text="Detect sustained service failures and create incidents. Track OPEN, RECOVERING, and RESOLVED states through a controlled incident lifecycle." />
+                  <DocCard icon={<Radio size={19} />} title="Simulation environment" text="Run controlled HTTP 500, HTTP 200, slow-response, unavailable, and intermittent scenarios. Simulation records remain isolated from real health checks and incidents." />
+                  <DocCard icon={<Wifi size={19} />} title="Real-time updates" text="Authenticated Socket.IO connections deliver health-check, incident, and simulation events. The dashboard refreshes its data after receiving relevant events." />
+                  <DocCard icon={<ShieldCheck size={19} />} title="Endpoint security" text="Validate endpoint URLs, restrict local and private network destinations, resolve DNS safely, and apply request limits to reduce server-side request forgery risks." />
+                </div>
+              </section>
+
+              <section className="docs-section">
+                <div className="docs-section-heading">
+                  <span className="eyebrow">HOW IT WORKS</span>
+                  <h2>Monitoring workflow</h2>
+                  <p>Background processing separates scheduled monitoring work from normal API requests.</p>
+                </div>
+                <div className="docs-workflow">
+                  <article><span>01</span><div><h3>Register an endpoint</h3><p>Add a service name, HTTP or HTTPS endpoint, and preferred monitoring interval.</p></div></article>
+                  <article><span>02</span><div><h3>Schedule health checks</h3><p>The scheduler manages recurring jobs and places monitoring tasks into the background queue.</p></div></article>
+                  <article><span>03</span><div><h3>Record monitoring results</h3><p>Workers execute checks and persist status, response time, and timestamps in PostgreSQL.</p></div></article>
+                  <article><span>04</span><div><h3>Evaluate service reliability</h3><p>The incident processor evaluates consecutive results and updates incident lifecycle states.</p></div></article>
+                  <article><span>05</span><div><h3>Update the dashboard</h3><p>Socket.IO events notify connected clients, while REST APIs provide the latest persisted data.</p></div></article>
+                </div>
+              </section>
+
+              <section className="docs-section">
+                <div className="docs-section-heading">
+                  <span className="eyebrow">ENGINEERING</span>
+                  <h2>Technology and architecture</h2>
+                  <p>Veylix uses a modular backend architecture and a separate React-based dashboard.</p>
+                </div>
+                <div className="docs-tech-grid">
+                  <article><strong>Frontend</strong><p>React, TypeScript, Vite, CSS, and Lucide Icons</p></article>
+                  <article><strong>Backend</strong><p>Node.js, Express.js, TypeScript, and REST APIs</p></article>
+                  <article><strong>Database</strong><p>PostgreSQL for persistent relational data</p></article>
+                  <article><strong>Background processing</strong><p>Redis and BullMQ for queues and scheduled jobs</p></article>
+                  <article><strong>Real-time communication</strong><p>Socket.IO with Redis adapter support</p></article>
+                  <article><strong>Security and validation</strong><p>JWT authentication, bcrypt, Zod, rate limiting, and endpoint validation</p></article>
+                </div>
+              </section>
+
+              <section className="docs-section docs-safety">
+                <div className="docs-section-heading">
+                  <span className="eyebrow">RELIABILITY AND SAFETY</span>
+                  <h2>Built with operational safeguards</h2>
+                </div>
+                <ul>
+                  <li>Authenticated API access for user-specific monitoring data.</li>
+                  <li>Input validation and consistent API error handling.</li>
+                  <li>Rate limiting with differentiated API and authentication policies.</li>
+                  <li>Database transactions and idempotent health-check processing.</li>
+                  <li>Graceful handling of duplicate and stale background jobs.</li>
+                  <li>Health, liveness, and readiness endpoints for service checks.</li>
+                  <li>Structured request logging and request ID tracking.</li>
+                  <li>Integration, security, concurrency, scheduler, and resilience tests.</li>
+                </ul>
+              </section>
+
+              <section className="docs-about">
+                <div>
+                  <span className="eyebrow">PROJECT INFORMATION</span>
+                  <h2>About this project</h2>
+                  <p>
+                    Veylix is an independently developed software engineering project
+                    focused on application reliability, backend engineering, monitoring
+                    workflows, and incident intelligence.
+                  </p>
+                </div>
+                <div className="docs-author">
+                  <span>Designed and developed by</span>
+                  <strong>Prerna Sharma</strong>
+                  <small>Software Engineering Project · 2026</small>
+                </div>
+              </section>
+
+              <p className="docs-disclaimer">
+                Veylix is a monitoring and learning platform. Monitoring results depend
+                on endpoint accessibility, configured intervals, and the availability
+                of its supporting services.
+              </p>
+            </div>
           )}
 
-          <footer className="footer"><span>© 2026 Veylix. Built for reliability.</span><span><span className={`live-dot ${loading ? "loading-dot" : ""}`} />{loading ? "Syncing workspace" : allOperational ? "All monitored services operational" : "Monitoring workspace"}<span className="footer-divider">·</span><span>System status</span></span></footer>
+          <footer className="footer">
+  <span>© 2026 Veylix. Built for reliability.</span>
+
+  <span className={`footer-health health-text-${systemHealth.tone}`}>
+    <span className="live-dot" />
+    {systemHealth.footer}
+    <span className="footer-divider">·</span>
+    <span>System status</span>
+  </span>
+</footer>
         </div>
       </main>
 
@@ -655,6 +933,86 @@ function ServiceName({ service }: { service: MonitoredService }) {
 
 function ServicesPanel({ services, loading, onViewAll }: { services: MonitoredService[]; loading: boolean; onViewAll: () => void }) {
   return <section className="panel services-panel"><div className="panel-heading"><div><h2>Monitored services</h2><p>Current health and performance of your endpoints</p></div><button className="text-link" type="button" onClick={onViewAll}>View all <ArrowUpRight size={14} /></button></div><div className="table-wrap"><table><thead><tr><th>SERVICE</th><th>STATUS</th><th>UPTIME</th><th>RESPONSE TIME</th><th>LAST CHECK</th></tr></thead><tbody>{services.map((service) => <tr key={service.id}><td><ServiceName service={service} /></td><td><StatusBadge status={service.is_active ? service.status : "PAUSED"} /></td><td className="table-number">{formatUptime(service.uptime_percentage)}</td><td className="table-number">{service.latest_response_time_ms == null ? "—" : `${formatNumber(service.latest_response_time_ms)} ms`}</td><td className="last-check">{timeAgo(service.last_checked_at)}</td></tr>)}{!loading && services.length === 0 && <tr><td colSpan={5}><EmptyState icon={<Server size={20} />} title="No services yet" text="Add an endpoint to start monitoring." /></td></tr>}</tbody></table></div><div className="table-footer"><span>Showing {services.length} services</span><span><Wifi size={13} /> Live database data</span></div></section>;
+}
+
+function ServiceHealthAnalytics({ services, loading }: { services: MonitoredService[]; loading: boolean }) {
+  const activeServices = services.filter((service) => service.is_active);
+  const operational = activeServices.filter((service) => service.status === "UP").length;
+  const degraded = activeServices.filter((service) => service.status === "DEGRADED").length;
+  const down = activeServices.filter((service) => service.status === "DOWN").length;
+  const unknown = activeServices.filter((service) => !["UP", "DEGRADED", "DOWN"].includes(service.status)).length;
+  const totalActive = activeServices.length;
+  const operationalPct = totalActive ? (operational / totalActive) * 100 : 0;
+  const degradedPct = totalActive ? (degraded / totalActive) * 100 : 0;
+  const downPct = totalActive ? (down / totalActive) * 100 : 0;
+  const uptimeServices = activeServices.filter((service) => service.uptime_percentage != null && Number.isFinite(Number(service.uptime_percentage)));
+  const rankedServices = [...uptimeServices].sort((a, b) => Number(b.uptime_percentage) - Number(a.uptime_percentage));
+  const responseServices = activeServices.filter((service) => service.average_response_time_ms != null && Number.isFinite(Number(service.average_response_time_ms)));
+  const slowestService = [...responseServices].sort((a, b) => Number(b.average_response_time_ms) - Number(a.average_response_time_ms))[0];
+
+  const donutBackground = totalActive
+    ? `conic-gradient(#29966b 0 ${operationalPct}%, #d99a42 ${operationalPct}% ${operationalPct + degradedPct}%, #c65f58 ${operationalPct + degradedPct}% ${operationalPct + degradedPct + downPct}%, #aab5ae ${operationalPct + degradedPct + downPct}% 100%)`
+    : "conic-gradient(#e7ece7 0 100%)";
+
+  return (
+    <section className="analytics-grid" aria-label="Service health analytics">
+      <article className="panel health-compare-panel">
+        <div className="panel-heading">
+          <div><h2>Service health comparison</h2><p>Uptime performance across monitored endpoints</p></div>
+          <span className="analytics-period">LIVE DATA</span>
+        </div>
+        {loading ? <div className="analytics-empty">Loading service health…</div> : services.length === 0 ? (
+          <div className="analytics-empty">Add a monitored service to see health comparisons.</div>
+        ) : (
+          <div className="health-bars-list">
+            {services.slice(0, 6).map((service) => {
+              const hasUptime = service.uptime_percentage != null && Number.isFinite(Number(service.uptime_percentage));
+              const uptime = hasUptime ? Math.min(100, Math.max(0, Number(service.uptime_percentage))) : 0;
+              const state = !service.is_active ? "paused" : service.status.toLowerCase();
+              return (
+                <div className="health-bar-row" key={service.id}>
+                  <div className="health-bar-meta">
+                    <div className="health-service-name"><span className={`health-state-dot ${state}`} /><strong title={service.name}>{service.name}</strong></div>
+                    <strong className={`health-percent ${hasUptime ? state : "no-data"}`}>{hasUptime ? `${uptime.toFixed(1)}%` : "No data"}</strong>
+                  </div>
+                  <div className="health-track" role="img" aria-label={`${service.name}: ${hasUptime ? `${uptime.toFixed(1)} percent uptime` : "uptime data unavailable"}`}>
+                    <div className={`health-fill ${state}`} style={{ width: `${uptime}%` }} />
+                  </div>
+                  <div className="health-bar-foot"><span>{!service.is_active ? "Paused" : statusLabel(service.status)}</span><span>{service.average_response_time_ms == null ? "—" : `${formatNumber(service.average_response_time_ms)} ms avg`}</span></div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {services.length > 6 && <p className="analytics-footnote">Showing 6 of {services.length} services. View all in Monitored services.</p>}
+      </article>
+
+      <article className="panel health-distribution-panel">
+        <div className="panel-heading"><div><h2>Health distribution</h2><p>Current state of active monitors</p></div><span className="analytics-period">NOW</span></div>
+        {loading ? <div className="analytics-empty">Calculating service states…</div> : (
+          <>
+            <div className="distribution-content">
+              <div className="health-donut" style={{ background: donutBackground }} role="img" aria-label={`${operational} operational, ${degraded} degraded, ${down} down and ${unknown} awaiting data`}>
+                <div className="health-donut-center"><strong>{totalActive}</strong><span>ACTIVE</span></div>
+              </div>
+              <div className="distribution-legend">
+                <div><i className="legend-operational" /><span>Operational</span><strong>{operational}</strong></div>
+                <div><i className="legend-degraded" /><span>Degraded</span><strong>{degraded}</strong></div>
+                <div><i className="legend-down" /><span>Down</span><strong>{down}</strong></div>
+                <div><i className="legend-unknown" /><span>Awaiting data</span><strong>{unknown}</strong></div>
+              </div>
+            </div>
+            {!totalActive && <p className="analytics-footnote">No active monitors to analyse yet.</p>}
+          </>
+        )}
+      </article>
+
+      <div className="analytics-insights">
+        <div className="analytics-insight-card"><span className="insight-icon insight-best"><CheckCircle2 size={16} /></span><div><small>Best recorded uptime</small><strong>{rankedServices[0] ? `${rankedServices[0].name} · ${Number(rankedServices[0].uptime_percentage).toFixed(1)}%` : "Not enough data yet"}</strong></div></div>
+        <div className="analytics-insight-card"><span className="insight-icon insight-slow"><Gauge size={16} /></span><div><small>Slowest active response · paused services excluded</small><strong>{slowestService ? `${slowestService.name} · ${formatNumber(slowestService.average_response_time_ms)} ms` : "Not enough data yet"}</strong></div></div>
+      </div>
+    </section>
+  );
 }
 
 function IncidentRow({ incident, expanded = false }: { incident: Incident; expanded?: boolean }) {

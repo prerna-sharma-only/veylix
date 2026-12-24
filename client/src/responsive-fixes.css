@@ -1,0 +1,144 @@
+/* Veylix responsive sidebar and documentation layout fixes */
+
+/* Keep the app from creating page-level horizontal overflow. */
+.app-shell {
+  min-width: 0;
+  width: 100%;
+  overflow-x: clip;
+}
+
+.main-content,
+.page-content,
+.documentation,
+.docs-intro,
+.docs-section,
+.docs-about {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* The sidebar owns its vertical scroll area; profile stays after the nav. */
+.sidebar {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(90, 125, 115, .55) transparent;
+}
+
+.sidebar-bottom {
+  margin-top: auto;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+/* Reserve a dedicated column for the sign-out control. */
+.user-profile {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.user-avatar,
+.logout-button {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.user-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.user-info strong,
+.user-info span {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logout-button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  justify-self: end;
+}
+
+/* Documentation grids must shrink inside the available content width. */
+.docs-grid,
+.docs-tech-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  min-width: 0;
+  gap: 13px;
+}
+
+.docs-grid > *,
+.docs-tech-grid > *,
+.docs-workflow article,
+.docs-about > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.docs-about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 22px;
+}
+
+.docs-about > div:first-child {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.docs-author {
+  flex: 0 1 260px;
+  min-width: 0;
+}
+
+@media (max-width: 1100px) {
+  .docs-tech-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .sidebar {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .docs-grid,
+  .docs-tech-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .docs-about {
+    flex-direction: column;
+  }
+
+  .docs-author {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+}

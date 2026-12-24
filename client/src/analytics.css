@@ -1,0 +1,139 @@
+/* Veylix — service health analytics */
+.analytics-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(280px, .85fr);
+  gap: 16px;
+  margin: 17px 0;
+}
+.analytics-grid .panel { min-width: 0; }
+.analytics-period {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  color: #53736a;
+  background: #edf4ef;
+  border: 1px solid #e1ebe2;
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .65px;
+}
+.health-bars-list { display: flex; flex-direction: column; gap: 17px; padding: 4px 0 2px; }
+.health-bar-row { min-width: 0; }
+.health-bar-meta, .health-bar-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.health-service-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.health-service-name strong { overflow: hidden; color: #263a36; font-size: 11px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.health-state-dot { flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: #aab5ae; }
+.health-state-dot.up { background: #29966b; box-shadow: 0 0 0 3px rgba(41,150,107,.10); }
+.health-state-dot.degraded { background: #d99a42; box-shadow: 0 0 0 3px rgba(217,154,66,.12); }
+.health-state-dot.down { background: #c65f58; box-shadow: 0 0 0 3px rgba(198,95,88,.11); }
+.health-state-dot.paused, .health-state-dot.unknown { background: #aab5ae; }
+.health-percent { flex: 0 0 auto; font-size: 11px; font-variant-numeric: tabular-nums; }
+.health-percent.up { color: #27845e; }
+.health-percent.degraded { color: #a66a35; }
+.health-percent.down { color: #b4514c; }
+.health-percent.paused, .health-percent.unknown, .health-percent.no-data { color: #8a9790; }
+.health-track { height: 8px; overflow: hidden; margin: 8px 0 6px; background: #edf0eb; border-radius: 20px; }
+.health-fill { height: 100%; min-width: 0; border-radius: inherit; transition: width .65s cubic-bezier(.2,.75,.25,1); }
+.health-fill.up { background: linear-gradient(90deg, #4ca982, #237d5b); }
+.health-fill.degraded { background: linear-gradient(90deg, #edbd70, #c88838); }
+.health-fill.down { background: linear-gradient(90deg, #df8b80, #bd5752); }
+.health-fill.paused, .health-fill.unknown { background: #aab5ae; }
+.health-bar-foot { color: #8a9690; font-size: 9px; }
+.analytics-empty { display: grid; min-height: 150px; place-items: center; padding: 20px; color: #87928e; font-size: 11px; text-align: center; }
+.analytics-footnote { margin: 14px 0 0; color: #87928e; font-size: 9px; line-height: 1.6; }
+.distribution-content { display: flex; align-items: center; justify-content: center; gap: 22px; min-height: 200px; padding: 10px 0; }
+.health-donut { display: grid; flex: 0 0 142px; width: 142px; height: 142px; place-items: center; border-radius: 50%; position: relative; }
+.health-donut::before { content: ""; position: absolute; inset: 12px; background: #fff; border-radius: 50%; box-shadow: 0 1px 5px rgba(25,55,45,.06); }
+.health-donut-center { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.health-donut-center strong { color: #203b35; font-size: 29px; line-height: 1; font-weight: 700; letter-spacing: -1px; }
+.health-donut-center span { color: #87928e; font-size: 8px; font-weight: 750; letter-spacing: 1px; }
+.distribution-legend { display: flex; flex: 1; flex-direction: column; gap: 13px; min-width: 0; }
+.distribution-legend > div { display: grid; grid-template-columns: 8px minmax(0,1fr) auto; align-items: center; gap: 8px; color: #74827a; font-size: 10px; }
+.distribution-legend i { width: 7px; height: 7px; border-radius: 50%; }
+.distribution-legend strong { color: #344a42; font-size: 11px; font-variant-numeric: tabular-nums; }
+.legend-operational { background: #29966b; }
+.legend-degraded { background: #d99a42; }
+.legend-down { background: #c65f58; }
+.legend-unknown { background: #aab5ae; }
+.analytics-insights { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.analytics-insight-card { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 14px 16px; background: #fff; border: 1px solid var(--vx-line, #e4e8e2); border-radius: 10px; box-shadow: var(--vx-shadow, 0 3px 14px rgba(25,55,45,.035)); }
+.insight-icon { display: grid; flex: 0 0 32px; width: 32px; height: 32px; place-items: center; border-radius: 9px; }
+.insight-best { color: #27845e; background: #eaf4ed; }
+.insight-slow { color: #a66a35; background: #faf0e2; }
+.analytics-insight-card > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.analytics-insight-card small { color: #87928e; font-size: 9px; }
+.analytics-insight-card strong { overflow: hidden; color: #344a42; font-size: 11px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 900px) {
+  .analytics-grid { grid-template-columns: 1fr; }
+  .distribution-content { justify-content: flex-start; }
+}
+@media (max-width: 560px) {
+  .analytics-grid { gap: 12px; }
+  .distribution-content { gap: 16px; }
+  .health-donut { flex-basis: 118px; width: 118px; height: 118px; }
+  .health-donut::before { inset: 10px; }
+  .analytics-insights { grid-template-columns: 1fr; }
+  .analytics-grid .panel { padding: 16px; }
+}
+
+
+/* Mobile chart sizing: keep the plot inside its card at narrow widths. */
+.latency-panel,
+.latency-panel .chart,
+.latency-panel .chart-area {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.latency-panel .chart {
+  width: 100%;
+  gap: 8px;
+}
+.latency-panel .chart-y-labels {
+  flex: 0 0 44px;
+  width: 44px;
+}
+.latency-panel .chart-area {
+  flex: 1 1 0;
+  overflow: hidden;
+}
+.latency-panel .chart-bars {
+  min-width: 0;
+  overflow: hidden;
+  gap: clamp(1px, 0.65vw, 4px);
+}
+.latency-panel .chart-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 12px;
+}
+.latency-panel .chart-x-labels {
+  margin-left: 52px;
+}
+
+/* Keep the action understandable on phones; the accessible label and title
+   remain available to assistive technology and pointer users. */
+@media (max-width: 520px) {
+  .page-heading .primary-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 38px;
+    padding: 8px 12px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .page-heading .primary-button svg {
+    width: 15px;
+    height: 15px;
+  }
+  .latency-panel .chart-y-labels {
+    flex-basis: 40px;
+    width: 40px;
+    font-size: 7px;
+  }
+  .latency-panel .chart-x-labels {
+    margin-left: 48px;
+  }
+}
