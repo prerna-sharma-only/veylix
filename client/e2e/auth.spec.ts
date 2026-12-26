@@ -47,6 +47,23 @@ test("user can log in and open the Add Service modal", async ({ page }) => {
     });
   });
 
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      console.log("BROWSER CONSOLE ERROR:", message.text());
+    }
+  });
+
+  page.on("pageerror", (error) => {
+    console.log("BROWSER PAGE ERROR:", error.stack || error.message);
+  });
+
+  page.on("requestfailed", (request) => {
+    console.log(
+      "FAILED REQUEST:",
+      request.url(),
+      request.failure()?.errorText
+    );
+  });
   await page.goto("/");
 
   // Verify login page.
