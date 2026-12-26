@@ -105,6 +105,8 @@ jobs:
     name: Frontend - Lint, Build and Unit Tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      VITE_API_URL: http://localhost:3000/api
 
     steps:
       - name: Checkout repository
@@ -137,6 +139,8 @@ jobs:
     name: End-to-End - Playwright
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      VITE_API_URL: http://localhost:3000/api
 
     steps:
       - name: Checkout repository
