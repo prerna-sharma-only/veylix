@@ -22,3 +22,6 @@ Thumbs.db
 # Editor settings
 .vscode/*
 !.vscode/extensions.json
+
+# Local audit snapshots
+backend-audit.txt
