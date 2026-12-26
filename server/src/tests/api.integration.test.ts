@@ -10,6 +10,7 @@ import { healthCheckQueue } from "../queues/health-check.queue.js";
 
 let userId = "";
 let token = "";
+let serviceId = "";
 
 const testEmail = "integration-test@veylix.local";
 const testPassword = "VeylixTestPassword123!";
@@ -188,11 +189,129 @@ test("Veylix API integration tests", async (t) => {
     assert.equal(response.body.success, true);
     assert.ok(Array.isArray(response.body.data));
     assert.equal(response.body.data.length, 1);
+    serviceId = response.body.data[0].id;
+    assert.ok(serviceId);
     assert.equal(response.body.pagination.page, 1);
     assert.equal(response.body.pagination.limit, 10);
     assert.equal(response.body.pagination.total, 1);
     assert.equal(response.body.pagination.totalPages, 1);
   });
+
+
+  await t.test("updates an existing service successfully", async () => {
+    const response = await request(app)
+      .patch(`/api/services/${serviceId}`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        name: "Updated Integration Service",
+        url: "https://8.8.8.8/health",
+        intervalSeconds: 120,
+      });
+
+    assert.equal(response.status, 200);
+    assert.equal(response.body.success, true);
+    assert.equal(
+      response.body.message,
+      "Service updated successfully",
+    );
+
+    assert.equal(
+      response.body.data.name,
+      "Updated Integration Service",
+    );
+    assert.equal(
+      response.body.data.url,
+      "https://8.8.8.8/health",
+    );
+    assert.equal(
+      response.body.data.interval_seconds,
+      120,
+    );
+    assert.equal(response.body.data.id, serviceId);
+  });
+
+  await t.test("rejects private URLs when editing a service", async () => {
+    const response = await request(app)
+      .patch(`/api/services/${serviceId}`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        name: "Updated Integration Service",
+        url: "http://127.0.0.1/health",
+        intervalSeconds: 120,
+      });
+
+    assert.equal(response.status, 400);
+    assert.equal(response.body.success, false);
+    assert.match(response.body.message, /private|reserved/i);
+  });
+
+  await t.test("rejects invalid monitoring intervals when editing", async () => {
+    const response = await request(app)
+      .patch(`/api/services/${serviceId}`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        name: "Updated Integration Service",
+        url: "https://8.8.8.8/health",
+        intervalSeconds: 10,
+      });
+
+    assert.equal(response.status, 400);
+    assert.equal(response.body.success, false);
+  });
+
+  await t.test("prevents another user from editing a service", async () => {
+    const secondEmail = "another-integration-test@veylix.local";
+
+    // Register another user.
+    const registerResponse = await request(app)
+      .post("/api/auth/register")
+      .send({
+        name: "Another Tester",
+        email: secondEmail,
+        password: testPassword,
+      });
+
+    assert.equal(registerResponse.status, 201);
+
+    // Login as the second user.
+    const loginResponse = await request(app)
+      .post("/api/auth/login")
+      .send({
+        email: secondEmail,
+        password: testPassword,
+      });
+
+    assert.equal(loginResponse.status, 200);
+
+    const secondUserToken = loginResponse.body.data.token;
+
+    // Attempt to edit the first user's service.
+    const response = await request(app)
+      .patch(`/api/services/${serviceId}`)
+      .set("Authorization", `Bearer ${secondUserToken}`)
+      .send({
+        name: "Unauthorized Update",
+        url: "https://8.8.8.8/health",
+        intervalSeconds: 120,
+      });
+
+    assert.equal(response.status, 404);
+    assert.equal(response.body.success, false);
+
+    // Confirm the original service was not modified.
+    const serviceResult = await pool.query(
+      `SELECT name
+       FROM services
+       WHERE id = $1 AND user_id = $2`,
+      [serviceId, userId],
+    );
+
+    assert.equal(
+      serviceResult.rows[0].name,
+      "Updated Integration Service",
+    );
+  });
+
 
   await t.test("returns paginated simulation history", async () => {
     const response = await request(app)

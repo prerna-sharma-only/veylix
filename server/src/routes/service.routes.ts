@@ -1,8 +1,10 @@
+
 import { Router } from "express";
 
 import {
   createService,
   getServices,
+  updateService,
   updateServiceInterval,
   updateServiceStatus,
 } from "../controllers/service.controller.js";
@@ -15,6 +17,7 @@ import { validateQuery } from "../middlewares/validate-query.middleware.js";
 
 import {
   createServiceSchema,
+  updateServiceSchema,
   updateServiceIntervalSchema,
   updateServiceStatusSchema,
 } from "../validators/service.validator.js";
@@ -23,8 +26,14 @@ import { paginationSchema } from "../validators/pagination.validator.js";
 
 const router = Router();
 
-router.get("/dashboard", authenticate, getDashboard);
+// DASHBOARD
+router.get(
+  "/dashboard",
+  authenticate,
+  getDashboard,
+);
 
+// CREATE SERVICE
 router.post(
   "/",
   authenticate,
@@ -32,6 +41,7 @@ router.post(
   createService,
 );
 
+// GET SERVICES
 router.get(
   "/",
   authenticate,
@@ -39,6 +49,15 @@ router.get(
   getServices,
 );
 
+// EDIT SERVICE
+router.patch(
+  "/:id",
+  authenticate,
+  validate(updateServiceSchema),
+  updateService,
+);
+
+// UPDATE MONITORING INTERVAL
 router.patch(
   "/:id/interval",
   authenticate,
@@ -46,6 +65,7 @@ router.patch(
   updateServiceInterval,
 );
 
+// PAUSE OR RESUME MONITORING
 router.patch(
   "/:id/status",
   authenticate,
