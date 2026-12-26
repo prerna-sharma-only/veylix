@@ -16,6 +16,9 @@ import {
 
 const app = express();
 
+// Trust exactly one reverse proxy (Nginx) in the Docker deployment.
+app.set("trust proxy", 1);
+
 app.disable("x-powered-by");
 
 app.use(cors({

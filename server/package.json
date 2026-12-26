@@ -11,7 +11,7 @@
     "migrate": "tsx src/database/migrate.ts",
     "test:integration": "node --env-file=.env.test --import tsx --test src/tests/api.integration.test.ts",
     "test:socket": "node --test-force-exit --env-file=.env.test --import tsx --test src/tests/socket.integration.test.ts",
-    "test:resilience": "node --env-file=.env --env-file=.env.redis-failure --import tsx --test src/tests/rate-limit-resilience.test.ts",
+    "test:resilience": "node --env-file=.env.test --env-file=.env.redis-failure --import tsx --test src/tests/rate-limit-resilience.test.ts",
     "test:security": "node --env-file=.env.test --import tsx --test src/services/health-check.test.ts src/services/incident-lifecycle.test.ts",
     "test:concurrency": "node --env-file=.env.test --import tsx --test src/services/incident-concurrency.test.ts",
     "test:scheduler": "node --env-file=.env.test --import tsx --test src/queues/scheduler.integration.test.ts",
