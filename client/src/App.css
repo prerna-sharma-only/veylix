@@ -1495,3 +1495,21 @@ tr:hover td { background: #f8faf7; }
     padding: 17px;
   }
 }
+
+
+/* Service row actions — added for Edit Service without changing existing controls. */
+.service-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.small-action-edit {
+  color: #356f68;
+  background: #e9f1ec;
+  border-color: #cbded2;
+}
+
+.small-action-edit:hover {
+  background: #dcebe1;
+}

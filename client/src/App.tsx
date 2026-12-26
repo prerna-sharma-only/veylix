@@ -202,6 +202,7 @@ function Dashboard({ user, onLogout }: { user: AuthUser; onLogout: () => void })
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingService, setEditingService] = useState<MonitoredService | null>(null);
   const [busy, setBusy] = useState(false);
   const [serviceName, setServiceName] = useState("");
   const [serviceUrl, setServiceUrl] = useState("");
@@ -307,6 +308,33 @@ function Dashboard({ user, onLogout }: { user: AuthUser; onLogout: () => void })
     window.setTimeout(() => setNotice(""), 3500);
   };
 
+  function openAddServiceModal() {
+    setEditingService(null);
+    setServiceName("");
+    setServiceUrl("");
+    setIntervalSeconds("60");
+    setError("");
+    setModalOpen(true);
+  }
+
+  function openEditServiceModal(service: MonitoredService) {
+    setEditingService(service);
+    setServiceName(service.name);
+    setServiceUrl(service.url);
+    setIntervalSeconds(String(service.interval_seconds));
+    setError("");
+    setModalOpen(true);
+  }
+
+  function closeServiceModal() {
+    if (busy) return;
+    setModalOpen(false);
+    setEditingService(null);
+    setServiceName("");
+    setServiceUrl("");
+    setIntervalSeconds("60");
+  }
+
   async function addService(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -328,6 +356,37 @@ function Dashboard({ user, onLogout }: { user: AuthUser; onLogout: () => void })
       notify("Service added. Monitoring has been scheduled.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not add service.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateService(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingService) return;
+
+    setBusy(true);
+    setError("");
+
+    try {
+      await apiRequest(`/services/${editingService.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: serviceName.trim(),
+          url: serviceUrl.trim(),
+          intervalSeconds: Number(intervalSeconds),
+        }),
+      });
+
+      setModalOpen(false);
+      setEditingService(null);
+      setServiceName("");
+      setServiceUrl("");
+      setIntervalSeconds("60");
+      refresh();
+      notify("Service updated successfully. Monitoring settings have been synchronized.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update service.");
     } finally {
       setBusy(false);
     }
@@ -567,7 +626,7 @@ const systemHealth = loading
               <button
                 className="primary-button"
                 type="button"
-                onClick={() => setModalOpen(true)}
+                onClick={openAddServiceModal}
                 aria-label="Add a monitored service"
                 title="Add a monitored service"
               >
@@ -705,14 +764,24 @@ const systemHealth = loading
                         </td>
                         <td className="last-check">{timeAgo(service.last_checked_at)}</td>
                         <td>
-                          <button
-                            className="small-action"
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void toggleService(service)}
-                          >
-                            {service.is_active ? "Pause" : "Resume"}
-                          </button>
+                          <div className="service-actions">
+                            <button
+                              className="small-action small-action-edit"
+                              type="button"
+                              disabled={busy}
+                              onClick={() => openEditServiceModal(service)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              className="small-action"
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void toggleService(service)}
+                            >
+                              {service.is_active ? "Pause" : "Resume"}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -903,14 +972,14 @@ const systemHealth = loading
       </main>
 
       {modalOpen && (
-        <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setModalOpen(false); }}>
+        <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) closeServiceModal(); }}>
           <div className="modal-card">
-            <div className="modal-heading"><div><span className="eyebrow">NEW MONITOR</span><h2>Add a service</h2><p>Connect an endpoint to your Veylix workspace.</p></div><button className="modal-close" type="button" onClick={() => setModalOpen(false)} aria-label="Close"><X size={18} /></button></div>
-            <form onSubmit={addService} className="modal-form">
+            <div className="modal-heading"><div><span className="eyebrow">{editingService ? "UPDATE MONITOR" : "NEW MONITOR"}</span><h2>{editingService ? "Edit service" : "Add a service"}</h2><p>{editingService ? "Update the endpoint details and monitoring schedule." : "Connect an endpoint to your Veylix workspace."}</p></div><button className="modal-close" type="button" onClick={closeServiceModal} disabled={busy} aria-label="Close"><X size={18} /></button></div>
+            <form onSubmit={editingService ? updateService : addService} className="modal-form">
               <label className="form-field"><span>Service name</span><input className="form-input" value={serviceName} onChange={(e) => setServiceName(e.target.value)} placeholder="e.g. Payments API" maxLength={100} required /></label>
               <label className="form-field"><span>Endpoint URL</span><input className="form-input" type="url" value={serviceUrl} onChange={(e) => setServiceUrl(e.target.value)} placeholder="https://api.example.com/health" required /></label>
-              <label className="form-field"><span>Check interval</span><select className="form-input" value={intervalSeconds} onChange={(e) => setIntervalSeconds(e.target.value)}><option value="30">Every 30 seconds</option><option value="60">Every minute</option><option value="120">Every 2 minutes</option><option value="300">Every 5 minutes</option><option value="600">Every 10 minutes</option></select></label>
-              <div className="modal-actions"><button className="secondary-button" type="button" onClick={() => setModalOpen(false)}>Cancel</button><button className="primary-button" type="submit" disabled={busy}>{busy ? "Adding…" : <><Plus size={15} /> Add service</>}</button></div>
+              <label className="form-field"><span>Check interval</span><select className="form-input" value={intervalSeconds} onChange={(e) => setIntervalSeconds(e.target.value)}><option value="30">Every 30 seconds</option><option value="60">Every minute</option><option value="120">Every 2 minutes</option><option value="300">Every 5 minutes</option><option value="600">Every 10 minutes</option><option value="3600">Every hour</option></select></label>
+              <div className="modal-actions"><button className="secondary-button" type="button" onClick={closeServiceModal} disabled={busy}>Cancel</button><button className="primary-button" type="submit" disabled={busy}>{busy ? (editingService ? "Saving…" : "Adding…") : editingService ? "Save changes" : <><Plus size={15} /> Add service</>}</button></div>
             </form>
           </div>
         </div>
