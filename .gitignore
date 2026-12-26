@@ -25,3 +25,8 @@ Thumbs.db
 
 # Local audit snapshots
 backend-audit.txt
+
+# Playwright artifacts
+client/test-results/
+client/playwright-report/
+client/playwright/.cache/
