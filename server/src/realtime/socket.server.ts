@@ -10,6 +10,7 @@ import type {
 
 import { env } from "../config/env.js";
 import { JWT_SECRET } from "../config/jwt.js";
+import { redisConnection } from "../config/redis.js";
 
 type VeylixSocketServer = SocketIOServer<
     {},
@@ -54,11 +55,8 @@ export const initializeSocketServer = async (
     }
 
     const publisher = new Redis({
-        host: env.REDIS_HOST,
-        port: env.REDIS_PORT,
-        ...(env.REDIS_PASSWORD ? { password: env.REDIS_PASSWORD } : {}),
+        ...redisConnection,
         maxRetriesPerRequest: 3,
-        enableReadyCheck: true,
     });
 
     const subscriber = publisher.duplicate();

@@ -1,5 +1,6 @@
 import { Pool } from "pg";
 import { env } from "./env.js";
+import { readFileSync } from "node:fs";
 
 export const pool = new Pool({
   host: env.DB_HOST,
@@ -10,7 +11,17 @@ export const pool = new Pool({
   max: env.DB_POOL_MAX,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 5_000,
-  ...(env.dbSsl ? { ssl: { rejectUnauthorized: true } } : {}),
+  ...(env.dbSsl
+    ? {
+      ssl: {
+        rejectUnauthorized: true,
+        ca: readFileSync(
+          new URL("../../supabase-root.crt", import.meta.url),
+          "utf8"
+        ),
+      },
+    }
+    : {}),
 });
 
 pool.on("error", (error) => {

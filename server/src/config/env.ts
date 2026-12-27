@@ -17,6 +17,7 @@ const envSchema = z.object({
   REDIS_PORT: z.coerce.number().int().min(1).max(65535).default(6379),
   REDIS_PASSWORD: z.string().optional().default(""),
   CORS_ORIGINS: z.string().default("http://localhost:5173"),
+  REDIS_TLS: z.enum(["true", "false"]).default("false"),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -35,4 +36,5 @@ export const env = {
     .map((origin) => origin.trim())
     .filter(Boolean),
   dbSsl: parsed.data.DB_SSL === "true",
+  redisTls: parsed.data.REDIS_TLS === "true",
 };

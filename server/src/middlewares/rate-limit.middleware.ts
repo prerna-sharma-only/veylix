@@ -5,13 +5,11 @@ import { RedisStore } from "rate-limit-redis";
 import type { RedisReply } from "rate-limit-redis";
 import { env } from "../config/env.js";
 import { logger } from "../utils/logger.js";
+import { redisConnection } from "../config/redis.js";
 
 const redis = new Redis({
-  host: env.REDIS_HOST,
-  port: env.REDIS_PORT,
-  ...(env.REDIS_PASSWORD ? { password: env.REDIS_PASSWORD } : {}),
+  ...redisConnection,
   maxRetriesPerRequest: 1,
-  enableReadyCheck: true,
   lazyConnect: true,
 });
 
