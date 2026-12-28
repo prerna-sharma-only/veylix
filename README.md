@@ -1,198 +1,244 @@
-# Veylix — Application Reliability & Incident Intelligence Platform
+# Veylix --- Application Reliability & Incident Intelligence Platform
 
-Veylix is an application reliability and incident intelligence platform that monitors application availability, detects service failures, tracks incidents, and provides real-time insights into system health.
+```{=html}
+<p align="center">
+```
+`<strong>`{=html}Monitor. Detect.
+Recover.`</strong>`{=html}`<br/>`{=html} A backend-focused application
+reliability and incident intelligence platform.
+```{=html}
+</p>
+```
+```{=html}
+<p align="center">
+```
+`<a href="https://veylix-frontend.onrender.com">`{=html}Live
+Application`</a>`{=html} ·
+`<a href="https://veylix-urcm.onrender.com/api/health/ready">`{=html}Backend
+Readiness`</a>`{=html} ·
+`<a href="https://github.com/prerna-sharma-only/veylix">`{=html}Source
+Code`</a>`{=html}
+```{=html}
+</p>
+```
 
-Users can register public HTTP/HTTPS health-check endpoints belonging to applications they own or are authorized to monitor. Veylix periodically checks these endpoints and records availability, response time, HTTP status codes, and failures.
+------------------------------------------------------------------------
 
-The platform also includes a controlled Simulation Lab where users can explore different failure scenarios using a demo application.
+## Live Deployment
 
----
+  ---------------------------------------------------------------------------------------------------
+  Component                           Deployment
+  ----------------------------------- ---------------------------------------------------------------
+  Frontend                            [Veylix Web App](https://veylix-frontend.onrender.com)
+
+  Backend API                         [Render API](https://veylix-urcm.onrender.com)
+
+  Readiness endpoint                  [API
+                                      readiness](https://veylix-urcm.onrender.com/api/health/ready)
+
+  Database                            Supabase PostgreSQL
+
+  Queue / cache                       Upstash Redis
+  ---------------------------------------------------------------------------------------------------
+
+The readiness endpoint reports whether the API and its database and
+Redis dependencies are reachable.
+
+> **Hosting limitation:** The backend currently uses Render's free
+> service tier. Free services may sleep after inactivity, so
+> uninterrupted 24/7 monitoring is not guaranteed. Continuous production
+> monitoring requires always-on hosting and suitable operational
+> monitoring.
+
+## Overview
+
+Veylix monitors application availability, detects service failures,
+tracks incidents, and provides insights into system health.
+
+Users can register public HTTP/HTTPS health-check endpoints belonging to
+applications they own or are authorized to monitor. Veylix periodically
+checks these endpoints and records availability, response time, HTTP
+status codes, and failures.
+
+The platform also includes a controlled Simulation Lab for exploring
+failure scenarios using a demo environment. Simulation records are
+isolated from production health-check history and incident records.
 
 ## Key Features
 
-### 1. Application Monitoring
-- Register and manage authorized application health-check endpoints.
-- Schedule periodic health checks.
-- Track service availability and response times.
-- Record HTTP status codes and failure information.
-- Enable or disable monitoring for registered services.
+### Application Monitoring
 
-### 2. Incident Management
-- Automatically detect service failures.
-- Create incidents after consecutive failures.
-- Maintain a single unresolved incident per service.
-- Track incident states: `OPEN`, `RECOVERING`, and `RESOLVED`.
-- Update existing incidents instead of creating duplicate unresolved incidents.
-- Confirm recovery through consecutive successful checks.
+-   Register and manage authorized application health-check endpoints.
+-   Schedule periodic health checks.
+-   Track service availability and response times.
+-   Record HTTP status codes and failure information.
+-   Enable, pause, or resume monitoring.
 
-### 3. Real-Time Dashboard
-- View service health and monitoring information.
-- Receive live updates through Socket.IO.
-- Track incident and simulation updates.
-- View service metrics and recent monitoring activity.
+### Incident Management
 
-### 4. Simulation Lab
-Run controlled failure scenarios against the project's demo environment:
+-   Detect service failures from monitoring results.
+-   Create incidents after consecutive failures.
+-   Maintain a single unresolved incident per service.
+-   Track `OPEN`, `RECOVERING`, and `RESOLVED` states.
+-   Update existing incidents rather than creating duplicate unresolved
+    incidents.
+-   Confirm recovery through consecutive successful checks.
 
-- HTTP 500 errors
-- Slow responses
-- Service unavailability
-- Intermittent failures
+### Real-Time Dashboard
 
-Simulation records are kept separate from real monitoring health checks and incidents.
+-   View service health and monitoring information.
+-   Receive live updates through Socket.IO.
+-   Track incident and simulation updates.
+-   View service metrics and recent monitoring activity.
 
-### 5. Background Processing
-- Use BullMQ for asynchronous job processing.
-- Use Redis for queue coordination.
-- Execute scheduled health checks independently of normal API requests.
-- Support retry and scheduling workflows.
+### Simulation Lab
 
-### 6. Security and Reliability
-- JWT-based authentication.
-- Protected API routes.
-- Input validation.
-- Rate limiting.
-- SSRF-aware URL validation for submitted monitoring targets.
-- Database constraints and transaction-aware operations.
+Controlled scenarios include: - HTTP 500 server errors - Slow
+responses - Service unavailability - Intermittent failures
 
----
+Simulation records remain separate from real monitoring health checks
+and incidents. A completed simulation demonstrates the simulation
+workflow; it does not itself create a production incident.
+
+### Background Processing
+
+-   BullMQ for asynchronous job processing.
+-   Redis for queue coordination.
+-   Scheduled health checks independent of normal API requests.
+-   Retry and scheduling workflows.
+
+### Security and Reliability
+
+-   JWT-based authentication and protected API routes.
+-   Input validation and rate limiting.
+-   SSRF-aware URL validation for submitted monitoring targets.
+-   Database constraints and transaction-aware operations.
 
 ## Technology Stack
 
-| Layer | Technologies |
-|---|---|
-| Frontend | React 19, TypeScript, Vite |
-| Backend | Node.js, Express 5, TypeScript |
-| Database | PostgreSQL |
-| Background Jobs | BullMQ |
-| In-memory Store | Redis |
-| Real-Time Communication | Socket.IO |
-| API Testing | Supertest |
-| Frontend Testing | Vitest, React Testing Library |
-| End-to-End Testing | Playwright |
-| Containerization | Docker, Docker Compose |
-| Reverse Proxy | Nginx |
-| Version Control | Git, GitHub |
+  Layer                     Technologies
+  ------------------------- --------------------------------
+  Frontend                  React 19, TypeScript, Vite
+  Backend                   Node.js, Express 5, TypeScript
+  Database                  PostgreSQL
+  Background Jobs           BullMQ
+  Queue / Cache             Redis
+  Real-Time Communication   Socket.IO
+  API Testing               Supertest
+  Frontend Testing          Vitest, React Testing Library
+  End-to-End Testing        Playwright
+  Containerization          Docker, Docker Compose
+  Reverse Proxy             Nginx
+  Hosting                   Render
+  Managed Database          Supabase
+  Managed Redis             Upstash
+  Version Control           Git, GitHub
 
----
+## Architecture
 
-## System Architecture
+Veylix follows a **Modular Monolith architecture**. Authentication,
+services, monitoring, incidents, simulations, and other responsibilities
+are separated into backend modules. Background jobs are processed
+independently from regular HTTP request handling.
 
-Veylix follows a **Modular Monolith architecture**. The backend is organized into separate modules for authentication, services, monitoring, incidents, simulations, and other application responsibilities.
+### Hosted deployment
 
-Background jobs are processed independently from regular HTTP request handling.
-
-```text
-                    VEYLIX
-                       |
-             +---------+---------+
-             |                   |
-             v                   v
-       React Frontend        API Clients
-             |
-             v
-        Nginx Reverse Proxy
-             |
-             v
-         Express API
-             |
-      +------+------+
-      |      |      |
-      v      v      v
-    Auth  Services Incidents
-      |      |      |
-      +------+------+
-             |
-             v
-         PostgreSQL
-             |
-             v
-         Redis / BullMQ
-             |
-             v
-      Background Worker
-             |
-       Health Checks
-             |
-       Incident Detection
-             |
-             v
-          Socket.IO
-             |
-             v
-      React Dashboard
+``` text
+                  Browser / Users
+                        |
+                        v
+               Render Static Site
+                 React + Vite
+                        |
+                HTTPS API / Socket.IO
+                        |
+                        v
+                 Render Backend
+               Express API + Worker
+                  /          \
+                 v            v
+       Supabase PostgreSQL  Upstash Redis
+          Persistent DB      Queue / Cache
 ```
 
-### Component Responsibilities
+### Local Docker architecture
 
-| Component | Responsibility |
-|---|---|
-| React | User interface and dashboard |
-| Express | API routing and business logic |
-| PostgreSQL | Persistent application data |
-| Redis | Queue coordination and in-memory data |
-| BullMQ | Background job scheduling and processing |
-| Worker | Executes health checks and background jobs |
-| Socket.IO | Real-time communication |
-| Nginx | Serves frontend and proxies API/WebSocket requests |
+``` text
+React Frontend (Nginx)
+          |
+          v
+      Express API
+       /       \
+      v         v
+ PostgreSQL   Redis / BullMQ
+                 |
+                 v
+          Background Worker
+                 |
+                 v
+           Health Checks
+```
 
----
+The Docker Compose configuration is intended as a local/single-host
+development baseline. It is separate from the managed Render, Supabase,
+and Upstash hosted deployment.
 
 ## Monitoring Workflow
 
-1. A user registers an authorized HTTP/HTTPS health-check endpoint.
-2. The backend validates the submitted service configuration.
-3. Service information is stored in PostgreSQL.
-4. A monitoring job is scheduled.
-5. A background worker executes the health check.
-6. The result is stored in the health-check history.
-7. Incident detection evaluates the result.
-8. Socket.IO publishes relevant updates.
-9. The dashboard displays the latest service information.
-
----
+1.  A user registers an authorized HTTP/HTTPS health-check endpoint.
+2.  The backend validates the submitted service configuration.
+3.  Service information is stored in PostgreSQL.
+4.  A monitoring job is scheduled.
+5.  A background worker executes the health check.
+6.  The result is stored in health-check history.
+7.  Incident detection evaluates the result.
+8.  Socket.IO publishes relevant updates.
+9.  The dashboard displays the latest service information.
 
 ## Incident Lifecycle
 
 Veylix maintains one unresolved incident per service.
 
-| Status | Meaning |
-|---|---|
-| `OPEN` | The service is experiencing failures. |
-| `RECOVERING` | A successful check has occurred, but recovery is not yet confirmed. |
-| `RESOLVED` | Recovery has been confirmed. |
+  -----------------------------------------------------------------------
+  Status                              Meaning
+  ----------------------------------- -----------------------------------
+  `OPEN`                              The service is experiencing
+                                      failures.
+
+  `RECOVERING`                        A successful check has occurred,
+                                      but recovery is not yet confirmed.
+
+  `RESOLVED`                          Recovery has been confirmed.
+  -----------------------------------------------------------------------
 
 ### Recovery Logic
 
-- A configurable consecutive-failure threshold determines when an incident is created.
-- Further failures update the existing incident.
-- The first successful check moves the incident to `RECOVERING`.
-- A failure during recovery moves it back to `OPEN`.
-- Two consecutive successful checks confirm recovery and resolve the incident.
+-   A configurable consecutive-failure threshold determines when an
+    incident is created.
+-   Further failures update the existing incident.
+-   The first successful check moves the incident to `RECOVERING`.
+-   A failure during recovery moves it back to `OPEN`.
+-   Two consecutive successful checks confirm recovery and resolve the
+    incident.
 
-A database-level partial unique index helps prevent multiple unresolved incidents for the same service.
-
----
+A database-level partial unique index helps prevent multiple unresolved
+incidents for the same service.
 
 ## Database Design
 
-Veylix uses PostgreSQL as its primary relational database.
+PostgreSQL is the primary relational database.
 
-The five main tables are:
+  Table               Purpose
+  ------------------- ---------------------------------------
+  `users`             Registered user accounts
+  `services`          Monitored endpoints and configuration
+  `health_checks`     Individual monitoring results
+  `incidents`         Detected incidents and lifecycle
+  `simulation_runs`   Controlled simulation records
 
-| Table | Purpose |
-|---|---|
-| `users` | Stores registered user accounts. |
-| `services` | Stores monitored application endpoints and configuration. |
-| `health_checks` | Stores individual monitoring results. |
-| `incidents` | Stores detected incidents and their lifecycle. |
-| `simulation_runs` | Stores controlled simulation execution records. |
-
-The database uses UUID identifiers, primary keys, foreign keys, constraints, and relational associations to maintain data consistency.
-
-Simulation results remain separate from real monitoring records.
-
----
+The schema uses UUID identifiers, primary keys, foreign keys,
+constraints, and relational associations. Simulation results remain
+separate from real monitoring records.
 
 ## API Overview
 
@@ -200,55 +246,53 @@ Base path: `/api`
 
 ### Authentication
 
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/auth/register` | Register a user |
-| POST | `/auth/login` | Authenticate a user |
+  Method   Endpoint           Description
+  -------- ------------------ ---------------------
+  POST     `/auth/register`   Register a user
+  POST     `/auth/login`      Authenticate a user
 
 ### Health
 
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/health` | General health check |
-| GET | `/health/live` | Liveness check |
-| GET | `/health/ready` | Readiness check for dependencies |
+  Method   Endpoint          Description
+  -------- ----------------- ----------------------
+  GET      `/health`         General health check
+  GET      `/health/live`    Liveness check
+  GET      `/health/ready`   Dependency readiness
+
+Hosted readiness URL:
+<https://veylix-urcm.onrender.com/api/health/ready>
 
 ### Services
 
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/services` | Register a service |
-| GET | `/services?page=1&limit=20` | List services |
-| GET | `/services/dashboard` | Retrieve dashboard data |
-| PATCH | `/services/:id/interval` | Update monitoring interval |
-| PATCH | `/services/:id/status` | Enable or disable monitoring |
+  Method   Endpoint                      Description
+  -------- ----------------------------- ------------------------------
+  POST     `/services`                   Register a service
+  GET      `/services?page=1&limit=20`   List services
+  GET      `/services/dashboard`         Retrieve dashboard data
+  PATCH    `/services/:id/interval`      Update monitoring interval
+  PATCH    `/services/:id/status`        Enable or disable monitoring
 
 ### Simulations
 
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/simulations` | Start a simulation |
-| GET | `/simulations?page=1&limit=20` | List simulation records |
+  Method   Endpoint                         Description
+  -------- -------------------------------- -------------------------
+  POST     `/simulations`                   Start a simulation
+  GET      `/simulations?page=1&limit=20`   List simulation records
 
 Protected endpoints require JWT authentication.
 
 ### Real-Time Communication
 
-Socket.IO uses JWT authentication during the connection handshake and user-scoped rooms for delivering authorized updates.
+Socket.IO uses JWT authentication during the connection handshake and
+user-scoped rooms for authorized updates.
 
-The documented event contract includes:
-
-- `health_check:created`
-- `incident:updated`
-- `simulation:completed`
-
----
+Documented events: - `health_check:created` - `incident:updated` -
+`simulation:completed`
 
 ## Project Structure
 
-```text
+``` text
 veylix/
-│
 ├── client/
 │   ├── src/
 │   │   ├── components/
@@ -256,7 +300,6 @@ veylix/
 │   │   └── test/
 │   ├── Dockerfile
 │   └── vite.config.ts
-│
 ├── server/
 │   ├── src/
 │   │   ├── controllers/
@@ -268,291 +311,230 @@ veylix/
 │   │   └── tests/
 │   ├── Dockerfile
 │   └── package.json
-│
 ├── docs/
 │   ├── architecture.md
 │   ├── API_CONTRACT.md
 │   └── database-design.md
-│
 ├── compose.yaml
 ├── docker.env.example
 ├── DOCKER_SETUP.md
 └── README.md
 ```
 
----
-
 ## Getting Started
 
 ### Prerequisites
 
-Install the following tools:
+-   Node.js 22 or compatible version
+-   npm
+-   PostgreSQL
+-   Redis
+-   Git
+-   Docker Desktop with Docker Compose v2 (for containerized setup)
 
-- Node.js 22 or compatible version
-- npm
-- PostgreSQL
-- Redis
-- Git
+### 1. Clone
 
-For containerized setup, Docker Desktop with Docker Compose v2 is required.
-
-### 1. Clone the Repository
-
-```bash
+``` bash
 git clone https://github.com/prerna-sharma-only/veylix.git
 cd veylix
 ```
 
-### 2. Configure the Backend
+### 2. Configure the backend
 
-```bash
+``` bash
 cd server
 npm install
 ```
 
-Configure the required environment variables using the project's environment example.
+Configure the required backend environment variables using the project's
+environment example. Never commit environment files containing secrets.
 
-Do not commit environment files containing secrets.
+### 3. Configure the frontend
 
-### 3. Configure the Frontend
+In another terminal:
 
-Open another terminal:
-
-```bash
+``` bash
 cd client
 npm install
 ```
 
-Configure the frontend API URL using the Vite environment variable:
+Set the Vite API base URL:
 
-```env
-VITE_API_URL=http://localhost:YOUR_API_PORT
+``` env
+VITE_API_URL=http://localhost:YOUR_API_PORT/api
 ```
 
-Use the actual port configured by your backend.
+Use the actual backend port configured in your local environment. The
+`/api` suffix is part of the frontend API base URL.
 
-### 4. Start the Application
+### 4. Start the application
 
 Start the backend:
 
-```bash
+``` bash
 cd server
 npm run dev
 ```
 
 Start the frontend in another terminal:
 
-```bash
+``` bash
 cd client
 npm run dev
 ```
 
-Ensure PostgreSQL and Redis are running and the backend environment variables are configured before starting the application.
-
----
+Ensure PostgreSQL and Redis are running and backend environment
+variables are configured.
 
 ## Docker Setup
 
-Veylix includes a Docker Compose setup with:
+The Compose setup includes the React frontend served through Nginx,
+Express backend, PostgreSQL, Redis, and a database migration service.
 
-- React frontend served through Nginx.
-- Express backend.
-- PostgreSQL database.
-- Redis.
-- Database migration service.
+From the repository root:
 
-From the project root:
-
-```bash
+``` bash
 cp docker.env.example .env.docker
 ```
 
 On Windows PowerShell:
 
-```powershell
+``` powershell
 Copy-Item docker.env.example .env.docker
 ```
 
-Set a strong database password and a unique JWT secret in `.env.docker`.
+Set a strong database password and unique JWT secret in `.env.docker`,
+then run:
 
-Build and start the containers:
-
-```bash
+``` bash
 docker compose --env-file .env.docker up --build -d
 ```
 
-Open the application:
+Local URLs:
 
-```text
-Frontend: http://localhost:8080
-API liveness: http://localhost:8080/api/health/live
-API readiness: http://localhost:8080/api/health/ready
+``` text
+Frontend:       http://localhost:8080
+API liveness:   http://localhost:8080/api/health/live
+API readiness:  http://localhost:8080/api/health/ready
 ```
 
-View running containers:
+View containers:
 
-```bash
+``` bash
 docker compose --env-file .env.docker ps
 ```
 
-View logs:
+View API logs:
 
-```bash
+``` bash
 docker compose --env-file .env.docker logs -f api
 ```
 
 Stop containers while preserving database and Redis volumes:
 
-```bash
+``` bash
 docker compose --env-file .env.docker down
 ```
 
-For detailed instructions, see [DOCKER_SETUP.md](DOCKER_SETUP.md).
+See [DOCKER_SETUP.md](DOCKER_SETUP.md) for detailed instructions.
 
-**Deployment note:** The Compose configuration is a local/single-host deployment baseline, not a complete internet-facing production deployment. Public exposure requires HTTPS, domain-specific CORS, managed secrets, backups, monitoring, and an appropriate firewall/network policy.
-
----
+**Deployment note:** The Compose configuration is not a complete
+internet-facing production deployment. Public exposure requires HTTPS,
+domain-specific CORS, managed secrets, backups, monitoring, and an
+appropriate firewall/network policy.
 
 ## Testing
 
-Veylix includes backend integration and reliability tests, along with frontend component tests.
+### Backend
 
-### Backend Tests
+Run commands from the `server` directory.
 
-Run from the `server` directory.
-
-Type checking:
-
-```bash
+``` bash
 npm run typecheck
-```
-
-Production build:
-
-```bash
 npm run build
-```
-
-API integration tests:
-
-```bash
 npm run test:integration
-```
-
-Socket.IO tests:
-
-```bash
 npm run test:socket
-```
-
-Security and incident lifecycle tests:
-
-```bash
 npm run test:security
-```
-
-Incident concurrency tests:
-
-```bash
 npm run test:concurrency
-```
-
-Scheduler integration tests:
-
-```bash
 npm run test:scheduler
-```
-
-Rate-limit resilience tests:
-
-```bash
 npm run test:resilience
-```
-
-Run the complete backend test sequence:
-
-```bash
 npm run test:all
 ```
 
-The complete backend suite requires the appropriate local test environment files and PostgreSQL/Redis dependencies where applicable.
+The complete backend suite requires the appropriate local test
+environment and PostgreSQL/Redis dependencies where applicable.
 
-### Frontend Tests
+### Frontend
 
-Run from the `client` directory:
+Run commands from the `client` directory.
 
-```bash
+``` bash
 npm run test
-```
-
-Run frontend linting:
-
-```bash
 npm run lint
-```
-
-Build the frontend:
-
-```bash
 npm run build
 ```
 
----
+## Deployment Verification
+
+The hosted deployment was manually smoke-tested on December 28, 2026.
+
+  Check                                 Observed result
+  ------------------------------------- --------------------------
+  Frontend loads and user login works   Passed
+  Backend readiness endpoint            HTTP 200
+  PostgreSQL dependency                 Connected
+  Redis dependency                      Connected
+  HTTP 500 simulation                   Completed
+  HTTP 200 simulation                   Completed
+  Dashboard API request                 HTTP 200
+  Scheduler reconciliation              Completed
+  Background health-check jobs          Completion logs observed
+
+**Verification scope:** These checks confirm the observed deployment and
+simulation workflows. They are not a long-duration uptime test or a
+complete production incident-creation-and-recovery test. The Simulation
+Lab explicitly isolates simulation records from production health-check
+and incident records.
 
 ## Engineering Focus
 
-The project emphasizes practical backend and reliability engineering concepts:
-
-- Modular monolith architecture.
-- REST API design.
-- JWT authentication.
-- PostgreSQL relational database design.
-- Database constraints and transaction safety.
-- Asynchronous processing with BullMQ.
-- Redis-backed job queues.
-- Real-time communication with Socket.IO.
-- Incident lifecycle management.
-- Concurrency handling.
-- Monitoring and failure detection.
-- Automated testing.
-- Docker-based application setup.
-
----
+-   Modular monolith architecture
+-   REST API design and JWT authentication
+-   PostgreSQL relational database design
+-   Database constraints and transaction safety
+-   Asynchronous processing with BullMQ
+-   Redis-backed job queues
+-   Real-time communication with Socket.IO
+-   Incident lifecycle management and concurrency handling
+-   Monitoring and failure detection
+-   Automated testing and Docker-based setup
 
 ## Documentation
 
-Additional technical documentation:
-
-- [System Architecture](docs/architecture.md)
-- [API Contract](docs/API_CONTRACT.md)
-- [Database Design](docs/database-design.md)
-- [Docker Setup](DOCKER_SETUP.md)
-
----
+-   [System Architecture](docs/architecture.md)
+-   [API Contract](docs/API_CONTRACT.md)
+-   [Database Design](docs/database-design.md)
+-   [Docker Setup](DOCKER_SETUP.md)
 
 ## Future Improvements
 
-Potential areas for further development:
-
-- Advanced uptime and latency analytics.
-- OpenTelemetry integration.
-- Notification integrations.
-- More detailed incident correlation.
-- Additional monitoring and recovery workflows.
-- Automated CI/CD checks.
-
----
+-   Advanced uptime and latency analytics
+-   OpenTelemetry integration
+-   Notification integrations
+-   More detailed incident correlation
+-   Additional monitoring and recovery workflows
+-   Automated CI/CD checks
+-   Always-on hosting for uninterrupted monitoring
 
 ## Author
 
-**Prerna Sharma**
+**Prerna Sharma**\
+B.Tech --- Computer Science & Engineering
 
-B.Tech - Computer Science & Engineering
+-   GitHub: [prerna-sharma-only](https://github.com/prerna-sharma-only)
+-   Project Repository:
+    [Veylix](https://github.com/prerna-sharma-only/veylix)
 
-GitHub: [prerna-sharma-only](https://github.com/prerna-sharma-only)
+------------------------------------------------------------------------
 
-Project Repository: [Veylix](https://github.com/prerna-sharma-only/veylix)
-
----
-
-*Veylix — Monitor. Detect. Recover.*
+*Veylix --- Monitor. Detect. Recover.*
