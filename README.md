@@ -1,47 +1,36 @@
 # Veylix --- Application Reliability & Incident Intelligence Platform
 
-```{=html}
-<p align="center">
-```
-`<strong>`{=html}Monitor. Detect.
-Recover.`</strong>`{=html}`<br/>`{=html} A backend-focused application
-reliability and incident intelligence platform.
-```{=html}
-</p>
-```
-```{=html}
-<p align="center">
-```
-`<a href="https://veylix-frontend.onrender.com">`{=html}Live
-Application`</a>`{=html} ·
-`<a href="https://veylix-urcm.onrender.com/api/health/ready">`{=html}Backend
-Readiness`</a>`{=html} ·
-`<a href="https://github.com/prerna-sharma-only/veylix">`{=html}Source
-Code`</a>`{=html}
-```{=html}
-</p>
-```
+**Monitor. Detect. Recover.**
+
+A backend-focused application reliability and incident intelligence
+platform.
+
+[![Live
+Application](https://img.shields.io/badge/Live%20App-Open%20Veylix-146c5b?style=for-the-badge)](https://veylix-frontend.onrender.com)
+[![Backend
+API](https://img.shields.io/badge/Backend-Render-5b6da8?style=for-the-badge)](https://veylix-urcm.onrender.com)
+[![Readiness](https://img.shields.io/badge/API-Readiness-2f855a?style=for-the-badge)](https://veylix-urcm.onrender.com/api/health/ready)
 
 ------------------------------------------------------------------------
 
 ## Live Deployment
 
-  ---------------------------------------------------------------------------------------------------
-  Component                           Deployment
-  ----------------------------------- ---------------------------------------------------------------
+  ------------------------------------------------------------------------------------------------
+  Component                           Hosted service
+  ----------------------------------- ------------------------------------------------------------
   Frontend                            [Veylix Web App](https://veylix-frontend.onrender.com)
 
   Backend API                         [Render API](https://veylix-urcm.onrender.com)
 
-  Readiness endpoint                  [API
-                                      readiness](https://veylix-urcm.onrender.com/api/health/ready)
+  API readiness                       [Check API
+                                      status](https://veylix-urcm.onrender.com/api/health/ready)
 
   Database                            Supabase PostgreSQL
 
-  Queue / cache                       Upstash Redis
-  ---------------------------------------------------------------------------------------------------
+  Queue and cache                     Upstash Redis
+  ------------------------------------------------------------------------------------------------
 
-The readiness endpoint reports whether the API and its database and
+The readiness endpoint reports whether the API and its PostgreSQL and
 Redis dependencies are reachable.
 
 > **Hosting limitation:** The backend currently uses Render's free
@@ -66,7 +55,7 @@ isolated from production health-check history and incident records.
 
 ## Key Features
 
-### Application Monitoring
+### 1. Application Monitoring
 
 -   Register and manage authorized application health-check endpoints.
 -   Schedule periodic health checks.
@@ -74,7 +63,7 @@ isolated from production health-check history and incident records.
 -   Record HTTP status codes and failure information.
 -   Enable, pause, or resume monitoring.
 
-### Incident Management
+### 2. Incident Management
 
 -   Detect service failures from monitoring results.
 -   Create incidents after consecutive failures.
@@ -84,30 +73,31 @@ isolated from production health-check history and incident records.
     incidents.
 -   Confirm recovery through consecutive successful checks.
 
-### Real-Time Dashboard
+### 3. Real-Time Dashboard
 
 -   View service health and monitoring information.
 -   Receive live updates through Socket.IO.
 -   Track incident and simulation updates.
 -   View service metrics and recent monitoring activity.
 
-### Simulation Lab
+### 4. Simulation Lab
 
-Controlled scenarios include: - HTTP 500 server errors - Slow
-responses - Service unavailability - Intermittent failures
+Run controlled scenarios against the configured demo environment: - HTTP
+500 server errors - Slow responses - Service unavailability -
+Intermittent failures
 
 Simulation records remain separate from real monitoring health checks
 and incidents. A completed simulation demonstrates the simulation
 workflow; it does not itself create a production incident.
 
-### Background Processing
+### 5. Background Processing
 
 -   BullMQ for asynchronous job processing.
 -   Redis for queue coordination.
 -   Scheduled health checks independent of normal API requests.
 -   Retry and scheduling workflows.
 
-### Security and Reliability
+### 6. Security and Reliability
 
 -   JWT-based authentication and protected API routes.
 -   Input validation and rate limiting.
@@ -141,7 +131,7 @@ services, monitoring, incidents, simulations, and other responsibilities
 are separated into backend modules. Background jobs are processed
 independently from regular HTTP request handling.
 
-### Hosted deployment
+### Hosted Deployment
 
 ``` text
                   Browser / Users
@@ -161,7 +151,7 @@ independently from regular HTTP request handling.
           Persistent DB      Queue / Cache
 ```
 
-### Local Docker architecture
+### Local Docker Architecture
 
 ``` text
 React Frontend (Nginx)
@@ -332,14 +322,14 @@ veylix/
 -   Git
 -   Docker Desktop with Docker Compose v2 (for containerized setup)
 
-### 1. Clone
+### 1. Clone the Repository
 
 ``` bash
 git clone https://github.com/prerna-sharma-only/veylix.git
 cd veylix
 ```
 
-### 2. Configure the backend
+### 2. Configure the Backend
 
 ``` bash
 cd server
@@ -349,7 +339,7 @@ npm install
 Configure the required backend environment variables using the project's
 environment example. Never commit environment files containing secrets.
 
-### 3. Configure the frontend
+### 3. Configure the Frontend
 
 In another terminal:
 
@@ -367,7 +357,7 @@ VITE_API_URL=http://localhost:YOUR_API_PORT/api
 Use the actual backend port configured in your local environment. The
 `/api` suffix is part of the frontend API base URL.
 
-### 4. Start the application
+### 4. Start the Application
 
 Start the backend:
 
@@ -466,7 +456,7 @@ environment and PostgreSQL/Redis dependencies where applicable.
 
 ### Frontend
 
-Run commands from the `client` directory.
+Run commands from the `client` directory:
 
 ``` bash
 npm run test
